@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>石与金国际象棋</title>
+<meta name="claude:search" content="双人在线国际象棋。两个人各自打开页面，开一桌或入座即可实时对弈，也能同屏双人练习。3D 大理石棋盘与棋子，吃子时召出金色巨像：主教拉开雷弓、女王审判、国王挥剑、天降城堡、投石机、万马奔腾等 12 种绝技，配雷声与爆炸，视角可 360 度转动。Online two-player 3D chess with cinematic golden colossus captures, clocks, takebacks and draw offers.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@500;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#07110e;--ink:#f1eadb;--dim:#b4b7a8;--gold:#dcb46a;--pane:#0c1c17;--line:#2c4238;--ruby:#e0525a;--serif:"Noto Serif SC","Songti SC","STSong",Georgia,serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.5 "PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+[hidden]{display:none!important}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0;opacity:0;transition:opacity 1.2s}
+.ready #gl{opacity:1}
+#gl:focus-visible{outline:2px solid var(--gold);outline-offset:-3px}
+#vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 46%,transparent 52%,#030807b0 100%)}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:4px;background:#10251e;cursor:pointer;transition:background .15s,border-color .15s,transform .08s;white-space:nowrap}
+button:hover{border-color:var(--gold);background:#17332a}button:active{transform:translateY(1px)}button:disabled{opacity:.4;cursor:default;border-color:var(--line);background:#10251e}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.main{background:var(--gold);border-color:var(--gold);color:#1b1206;font-weight:600}.main:hover{background:#edc983}.main:disabled{background:var(--gold)}
+h1,h2{font-family:var(--serif);font-weight:700;line-height:1.1;margin:0}
+h1{font-size:clamp(40px,5vw,60px);letter-spacing:.04em}h2{font-size:30px}p{margin:0;color:var(--dim)}
+#menu,#seek,#demo{position:fixed;z-index:3;left:max(5vw,24px);top:50%;transform:translateY(-50%);width:min(340px,42vw);display:grid;gap:16px;max-height:calc(100% - 32px);overflow:auto;padding:4px}
+label.f{display:grid;gap:6px;font-size:14px;color:var(--dim)}
+input[type=text]{width:100%;height:46px;padding:0 14px;border:1px solid var(--line);border-radius:4px;background:#081511;font-size:16px;color:var(--ink)}
+fieldset{border:0;margin:0;padding:0}legend{padding:0;font-size:14px;color:var(--dim);margin-bottom:6px}
+.seg{display:flex;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:#081511}
+.seg label{flex:1;position:relative;text-align:center;cursor:pointer}.seg input{position:absolute;opacity:0;inset:0}.seg span{display:block;line-height:44px;font-size:15px;color:var(--dim);white-space:nowrap}
+.seg input:checked+span{background:#224a3c;color:var(--ink)}.seg input:focus-visible+span{outline:2px solid var(--gold);outline-offset:-2px}
+.row{display:flex;gap:10px}.row>*{flex:1}.row>.fit{flex:none}
+#tables{display:grid;gap:8px}#tables:empty{display:none}
+.table{display:flex;justify-content:space-between;align-items:center;gap:10px;height:56px;border-color:var(--gold);width:100%}.table span{font-size:14px;color:var(--gold)}.table b{overflow:hidden;text-overflow:ellipsis}
+#code{font:700 56px/1 var(--serif);letter-spacing:.14em;color:var(--gold);user-select:all}
+.bar{position:fixed;z-index:3;left:0;right:0;display:flex;justify-content:space-between;align-items:center;gap:10px;pointer-events:none;padding:12px max(16px,env(safe-area-inset-right)) 12px max(16px,env(safe-area-inset-left))}
+.bar>*{pointer-events:auto}#topbar{top:0;padding-top:max(12px,env(safe-area-inset-top))}#botbar{bottom:0;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+.acts{display:flex;gap:8px;align-items:center}.acts button{padding:0 13px;font-size:15px;background:#0c1c17d9}
+.plate{display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:11px;align-items:center;padding:7px 14px 7px 10px;border-radius:4px;background:#0c1c17d9;border:1px solid transparent;transition:border-color .3s;max-width:320px}
+.plate.on{border-color:var(--gold)}
+.plate i{width:26px;height:26px;border-radius:50%;grid-row:1/3;background:radial-gradient(circle at 35% 28%,#fff,#e9dcc0 45%,#a8987a)}.plate[data-c=b] i{background:radial-gradient(circle at 35% 28%,#8b8f8b,#1c1f1e 40%,#050706)}
+.plate b{grid-column:2;font-weight:600;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.plate small{grid-column:2;font-size:13px;line-height:1.3;color:var(--dim);white-space:nowrap}.plate.on small{color:var(--gold)}.plate.gone small{color:var(--ruby)}
+.plate time{grid-column:3;grid-row:1/3;font:700 25px/1 var(--serif);font-variant-numeric:tabular-nums;padding-left:8px}.hot{color:var(--ruby)}
+#list{position:fixed;z-index:2;right:16px;top:50%;transform:translateY(-50%);width:216px;max-height:56%;display:flex;flex-direction:column;background:#0c1c17e6;border-radius:4px;padding:14px 8px 10px 16px}
+#list h2{font-size:18px;margin-bottom:8px}#list p{font-size:14px}
+#moves{margin:0;padding:0 0 0 30px;overflow:auto;font-variant-numeric:tabular-nums;font-size:15px}#moves li{line-height:1.8}#moves li::marker{color:#7d8a7e;font-size:13px}#moves span{display:inline-block;width:50%}#moves li:last-child span:last-child{color:var(--gold)}
+.card{position:fixed;z-index:5;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--pane);border:1px solid var(--line);border-radius:6px;padding:26px 28px;display:grid;gap:16px;text-align:center;width:min(360px,calc(100% - 32px));box-shadow:0 24px 70px #000a;animation:up .45s cubic-bezier(.2,.9,.3,1)}
+#end{top:auto;bottom:96px;transform:translateX(-50%)}#end h2{font-size:38px;color:var(--gold)}
+@keyframes up{from{opacity:0;translate:0 16px}}
+#promo .row button{height:76px;padding:0;font:700 32px/1 var(--serif);color:var(--gold)}
+#offer{position:fixed;z-index:4;left:50%;bottom:86px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:8px 8px 8px 18px;background:var(--pane);border:1px solid var(--gold);border-radius:4px;white-space:nowrap;max-width:calc(100% - 24px)}
+.over #offer{bottom:auto;top:84px;z-index:6}
+#note{position:fixed;z-index:6;left:50%;top:84px;transform:translate(-50%,-8px);padding:9px 18px;background:var(--ink);color:#14211c;border-radius:4px;opacity:0;transition:.25s;pointer-events:none;white-space:nowrap}#note.on{opacity:1;transform:translate(-50%,0)}
+#vmenu{position:fixed;z-index:5;right:16px;top:70px;width:236px;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px;background:var(--pane);border:1px solid var(--line);border-radius:6px}#vmenu p{grid-column:1/3;font-size:13px}#vmenu [id],#vmenu [data-v=home]{grid-column:1/3}
+#dlist{display:grid;grid-template-columns:1fr 1fr;gap:8px}#dlist button{height:58px;padding:0 12px;display:grid;align-content:center;text-align:left;line-height:1.25}#dlist b{font-family:var(--serif);font-size:17px}#dlist span{font-size:13px;color:var(--dim)}#dlist .cur{border-color:var(--gold);opacity:1}#dlist .cur b{color:var(--gold)}
+#call{position:fixed;z-index:2;left:50%;top:78px;transform:translateX(-50%);font:700 34px/1 var(--serif);letter-spacing:.3em;text-indent:.3em;color:var(--gold);text-shadow:0 2px 18px #000c;opacity:0;pointer-events:none;white-space:nowrap}#call.on{animation:call 1.8s cubic-bezier(.2,.8,.3,1) both}@keyframes call{0%{opacity:0;letter-spacing:.9em}22%{opacity:1;letter-spacing:.3em}70%{opacity:1}100%{opacity:0;letter-spacing:.36em}}
+#topbar,#botbar,#list,#demo,#shareBox{transition:opacity .35s}.acting :is(#topbar,#botbar,#list,#demo,#shareBox){opacity:0;pointer-events:none}
+#call small{display:block;margin-top:12px;font-size:14px;font-weight:400;letter-spacing:.08em;text-indent:0;text-align:center;color:var(--ink);opacity:.75}
+#say{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#load{position:fixed;inset:0;z-index:9;display:grid;place-content:center;justify-items:center;gap:20px;background:var(--bg);transition:opacity .8s,visibility .8s}.ready #load{opacity:0;visibility:hidden}
+#load div{width:220px;height:2px;background:#20342b}#load div i{display:block;height:100%;width:4%;background:var(--gold);transition:width .3s}
+claude-share{--claude-color:var(--ink);--claude-background:#0c1c17;--claude-radius:4px;--claude-height:44px}
+#shareBox{position:fixed;z-index:4;right:16px;top:12px}body[data-mode=play] #shareBox{display:none}
+@media(max-width:620px){
+ #menu,#seek,#demo{left:0;right:0;top:auto;bottom:0;transform:none;width:auto;max-height:66%;padding:22px 20px max(20px,env(safe-area-inset-bottom));background:linear-gradient(#07110e00,#07110ef2 26px);gap:13px}
+ fieldset{display:flex;align-items:center;gap:12px}legend{float:left;margin:0;width:34px}.seg{flex:1}label.f{grid-template-columns:34px 1fr;align-items:center;gap:12px;line-height:1.2}
+ #menu h1{font-size:34px}#menu>div:first-child p{font-size:14px}.acts{gap:6px}.acts button{padding:0 10px;font-size:14px}
+ #botbar{flex-direction:column-reverse;align-items:stretch}#botbar .acts button{flex:1}#botbar .plate{max-width:none}#offer{bottom:132px}#end{bottom:140px}
+ #dlist{grid-template-columns:repeat(3,1fr)}#dlist button{padding:0 8px}#demo p{display:none}#demo{gap:10px}
+ #list{top:auto;bottom:128px;transform:none;left:16px;right:16px;width:auto;max-height:34%}
+}
+@media(max-height:560px) and (min-width:621px){#menu{gap:10px}h1{font-size:34px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-mode="menu">
+<canvas id="gl" tabindex="0" aria-label="国际象棋棋盘。方向键移动光标，回车选子和落子，Esc 取消。"></canvas><div id="vig"></div>
+<div id="load"><h1>石与金</h1><div><i id="prog"></i></div></div>
+<main id="menu">
+ <div><h1>石与金</h1><p style="margin-top:10px">和朋友面对面下一盘国际象棋。</p></div>
+ <div id="tables"></div>
+ <button id="resume" hidden>继续上一局</button>
+ <label class="f">你的名字<input type="text" id="nick" maxlength="14" autocomplete="nickname" placeholder="棋手"></label>
+ <fieldset><legend>用时</legend><div class="seg"><label><input type="radio" name="tc" id="tc0" value="0+0" checked><span>不限时</span></label><label><input type="radio" name="tc" id="tc1" value="15+10"><span>15 分+10</span></label><label><input type="radio" name="tc" id="tc2" value="5+3"><span>5 分+3</span></label></div></fieldset>
+ <fieldset><legend>执子</legend><div class="seg"><label><input type="radio" name="side" id="s0" value="r" checked><span>随机</span></label><label><input type="radio" name="side" id="s1" value="w"><span>白</span></label><label><input type="radio" name="side" id="s2" value="b"><span>黑</span></label></div></fieldset>
+ <div class="row"><button class="main" id="make" disabled>正在连接…</button><button id="solo">同屏双人</button></div>
+ <div class="row"><input type="text" id="joinI" maxlength="5" placeholder="输入桌号" aria-label="桌号" autocapitalize="characters" autocomplete="off" spellcheck="false"><button id="joinB" class="fit" disabled>入座</button></div>
+ <button id="demoB">绝技图鉴</button>
+ <p id="off" hidden style="font-size:14px">这个页面目前连不上联机服务，登录后重新打开即可；同屏双人可以直接玩。</p>
+</main>
+<section id="demo" hidden><h2>绝技图鉴</h2><p>点一个看它怎么出手，演出时点一下棋盘可以快进。</p><div id="dlist"></div><button id="demoX">返回</button></section>
+<section id="seek" hidden><h2 id="seekT">等待对手入座</h2><div id="code"></div><p id="seekS"></p><div class="row"><button class="main" id="copy">复制邀请链接</button><button id="cancel" class="fit">取消</button></div></section>
+<div id="shareBox"><claude-share></claude-share></div>
+<header class="bar" id="topbar" hidden><div class="plate" id="pT"><i></i><b></b><small></small><time></time></div><div class="acts"><button id="view" aria-haspopup="true">视角</button><button id="snd">声音开</button><button id="quit">离开</button></div></header>
+<div id="vmenu" hidden><button data-v="home">我方</button><button data-v="side">侧面</button><button data-v="far">对面</button><button data-v="low">贴近桌面</button><button data-v="top">正上方</button><p>拖动空白处可以任意转动，滚轮或双指缩放。</p><button id="fx"></button><button id="cine"></button><button id="hd"></button></div>
+<div id="call" aria-hidden="true"></div>
+<aside id="list" hidden><h2>棋谱</h2><p id="none">还没有落子。</p><ol id="moves"></ol></aside>
+<footer class="bar" id="botbar" hidden><div class="plate" id="pB"><i></i><b></b><small></small><time></time></div><div class="acts"><button id="again2" hidden>重新开局</button><button id="undo">悔棋</button><button id="draw">求和</button><button id="resign">认输</button><button id="book">棋谱</button></div></footer>
+<div id="offer" hidden><span id="offT"></span><button class="main" id="yes">同意</button><button id="no">拒绝</button></div>
+<div class="card" id="promo" role="dialog" aria-label="兵升变" hidden><h2>升变为</h2><div class="row"><button data-p="q">后</button><button data-p="r">车</button><button data-p="b">象</button><button data-p="n">马</button></div><button data-p="">取消</button></div>
+<div class="card" id="end" role="dialog" aria-label="对局结束" hidden><div><h2 id="endT"></h2><p id="endS" style="margin-top:8px"></p></div><div class="row"><button class="main" id="again">再来一局</button><button id="look">看棋盘</button><button id="home">返回</button></div></div>
+<div id="note" role="status"></div><div id="say" aria-live="polite"></div>
+<script>
+{
+  self.SHARE_URL = 'https://claude.ai/artifact/BB2mik6zbZPzf1VoWkJ6Tp';
+  const F = ['vendor.js', 'geo.js', 'tex-board.js', 'tex-pieces.js', 'sound.js', 'scene.js', 'net.js', 'game.js']; let i = 0;
+  const next = () => { document.getElementById('prog').style.width = 4 + i / F.length * 96 + '%'; if (i >= F.length) return; const s = document.createElement('script'); s.src = F[i++]; s.onload = next; s.onerror = () => { document.querySelector('#load div').outerHTML = '<p>资源没有加载完整，请刷新页面。</p>'; }; document.body.append(s); };
+  // 特效包（十几 MB）在棋盘能下之后再从后台载入；失败会重试一次，再不行就沿用基础动效
+  const load = (f, again = 1) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = f; s.onload = ok; s.onerror = () => again ? setTimeout(() => load(f, 0).then(ok, no), 1500) : no(new Error(f)); document.body.append(s); });
+  self.PACK = async on => { const A = ['fx-tex.js', 'fx-snd.js', 'ava-statues.js', 'ava-bishop.js', 'ava-king.js']; let n = 0; on(0); await Promise.all(A.map(f => load(f).then(() => on(++n / 7)))); await load('fx.js'); await load('arts.js'); on(6 / 7); };
+  self.HD = () => load('tex-hd.js');
+  try { const c = document.createElement('canvas'); if (!c.getContext('webgl2')) throw 0; next(); } catch { document.querySelector('#load div').outerHTML = '<p>这个浏览器没有开启 WebGL，无法显示 3D 棋盘。</p>'; }
+}
+</script>
+</body>
+</html>
