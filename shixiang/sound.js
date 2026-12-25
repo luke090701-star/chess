@@ -119,6 +119,12 @@ self.Snd = {
   brick: ok((i, n) => { const x = i / n, o = bus(.20 + .08 * x, .6, Math.sin(i * 2.2) * .5, 'det'); clack(o, 380 * 2 ** (x * .9) * r(.98, 1.02), .6, .05); osc(o, 150 + 40 * x, .6, .07, { to: 80 }); clack(o, 620 * 2 ** (x * .9), .2, .03, .035); }),
   /* 马蹄：硬物敲石板，小音箱也听得出节奏 */
   clop: ok((t, k = 1) => { const o = bus(.20 * k, .5, r(-.4, .4), 'det'), f = r(300, 460); t += r(-.02, .02); osc(o, f, .7, .035, { t, type: 'triangle', to: f * .6 }); noise(o, 1300, 1.5, .8, .02, { t }); }),
+  /* 窗板一格格打开，灯落在石面上：木头轻响、一下闷的落地、一缕余音。w：0 提灯，1 月光 */
+  lamp: ok((w, k = 1) => {
+    const o = bus(.15 * k, .7, 0, 'det'); for (let i = 0; i < 6; i++) clack(o, (w ? 420 : 330) + i * 24, .15, .026, .02 + i * .052);
+    const h = bus(.30 * k, .8, 0, 'hit'); osc(h, w ? 96 : 82, .75, .30, { to: w ? 48 : 41 }); noise(h, 520, .7, .45, .15, { type: 'lowpass', to: 150 });
+    const q = bus((w ? .050 : .060) * k, 1.5, 0, 'bed'); (w ? [349.2, 523.3, 698.5, 1046.5] : [293.7, 440, 587.3, 880]).forEach((f, i) => osc(q, f, .5 / (1 + i * .7), 1.5, { a: .10 + i * .05 }));
+  }),
   gleam: ok(d => { const o = bus(.05, 1.4, 0, 'bed'); [1, 1.5, 2, 3].forEach((x, i) => osc(o, 587 * x, .6 / (1 + i * .6), d, { to: 622 * x, a: d * .92 })); noise(o, 3200, 4, .5, d, { to: 5200, a: d * .92 }); }),
   whistle: ok(d => { const o = bus(.045, 1, 0, 'det'); osc(o, 520, .8, d, { to: 1650, a: d * .35 }); osc(o, 1040, .16, d, { to: 3300, a: d * .4 }); noise(o, 1400, 5, .7, d, { to: 3000, a: d * .3 }); }),
   pass: ok((d, k = 1, p = 1) => { const o = A.createGain(), q = A.createStereoPanner ? A.createStereoPanner() : A.createGain(), b = bus(.16 * k, .6, 0, 'det'), T = A.currentTime; o.connect(q); q.connect(b); if (q.pan) { q.pan.setValueAtTime(-.7 * p, T); q.pan.linearRampToValueAtTime(.7 * p, T + d); } noise(o, 380, 1.1, 1, d * .5, { to: 1500, a: d * .5 }); }),

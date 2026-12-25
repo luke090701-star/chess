@@ -39,7 +39,7 @@ const maxAniso = Math.min(16, R.capabilities.getMaxAnisotropy());
 const rig = new T.Group(); scene.add(rig);
 const key = new T.DirectionalLight(0xfff0da, 2.7); key.position.set(-5.5, 11, 1.5); key.castShadow = true;
 Object.assign(key.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 2, far: 24 });
-key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -.0004; key.shadow.normalBias = .02; key.shadow.radius = 5;
+key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -.0004; key.shadow.normalBias = .02; key.shadow.radius = 5; key.shadow.autoUpdate = false;
 const rim = new T.DirectionalLight(0xbfe0ff, .5); rim.position.set(9, 5.5, -5);
 rig.add(key, key.target, rim, rim.target);
 /* 招式可以自己定主光和侧光从哪边来（世界方向）；放手后慢慢回到平时跟着视角走的位置 */
@@ -84,7 +84,7 @@ const vec4 = (r, g, b, a) => new T.Vector4(r, g, b, a), PAL = {      // 皮、�
 function stoneMat(c, kind = '') {                       // kind：'' 棋子，'shard' 碎壳（带原位坐标），'crumb' 碎石
   const B = c === 'b', m = new T.MeshPhysicalMaterial({ color: 0xffffff, roughness: 1, metalness: 1, clearcoat: B ? .55 : .30, clearcoatRoughness: B ? .10 : .16, side: T.DoubleSide }); m.forceSinglePass = true;
   m.customProgramCacheKey = () => 'stone' + c + kind;
-  m.onBeforeCompile = s => { s.uniforms.uN3 = { value: NOI }; s.uniforms.uPal = { value: PAL[c] };
+  m.onBeforeCompile = s => { self.SX.lampU?.(s); s.uniforms.uN3 = { value: NOI }; s.uniforms.uPal = { value: PAL[c] };
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${kind === 'crumb' ? '' : 'attribute vec3 a0; attribute vec2 uv0;'} ${kind === 'shard' ? 'attribute vec3 op;' : ''} varying vec3 vA,vLp; varying vec2 vU0; varying float vUp;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${kind === 'crumb' ? 'vA=vec3(5.,0.,1.); vU0=vec2(0.); vLp=position*.06+float(gl_InstanceID)*.37;' : `vA=vec3(a0.x,a0.y,a0.z/255.); vU0=uv0/8000.; vLp=${kind === 'shard' ? 'op' : 'position'};`} vUp=${kind === 'crumb' ? '0.' : 'normal.y'};`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
@@ -184,14 +184,17 @@ const hlTex = new T.DataTexture(hl, 8, 8, T.RGBAFormat, T.FloatType); hlTex.need
 const U = {
   uH: { value: hlTex }, uRefl: { value: null }, uRes: { value: new T.Vector2(1, 1) }, uReflK: { value: 1 }, uT: { value: 0 },
   uW: { value: Array.from({ length: 6 }, () => new T.Vector4(0, 0, 0, 0)) },
+  uV: { value: null }, uFog: { value: 0 },
   uL: { value: new T.Vector4() }, uLs: { value: new T.Vector3() }, uC: { value: new T.Vector3(0, 0, 0) },
 };
+/* 午夜：看不见的格子沉进黑雾里。fogT 每格 0 或 1，慢慢过渡 */
+const fogV = new Float32Array(64).fill(1), fogT = new Float32Array(64).fill(1), fogB = new Uint8Array(64).fill(255), fogTex = new T.DataTexture(fogB, 8, 8, T.RedFormat); fogTex.minFilter = fogTex.magFilter = T.LinearFilter; fogTex.unpackAlignment = 1; fogTex.needsUpdate = true; U.uV.value = fogTex; let fogK = 0;
 const boardMat = new T.MeshPhysicalMaterial({ map: tBoard, color: new T.Color(.74, .74, .74), roughness: .24, clearcoat: .6, clearcoatRoughness: .05, envMapIntensity: .5 });
 boardMat.onBeforeCompile = s => {
-  Object.assign(s.uniforms, U);
+  self.SX.lampU?.(s); Object.assign(s.uniforms, U);
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vW; uniform sampler2D uH,uRefl; uniform vec2 uRes; uniform float uReflK,uT; uniform vec4 uW[6],uL; uniform vec3 uLs,uC;
+varying vec3 vW; uniform sampler2D uH,uRefl; uniform vec2 uRes; uniform float uReflK,uT; uniform vec4 uW[6],uL; uniform vec3 uLs,uC; uniform sampler2D uV; uniform float uFog;
 float gBrass,gRuby,gDot; vec4 gH; vec3 gGlow;
 float ln(float d,float w,float a){return 1.-smoothstep(w-a,w+a,d);}`)
     .replace('#include <map_fragment>', `#include <map_fragment>
@@ -222,6 +225,8 @@ float ln(float d,float w,float a){return 1.-smoothstep(w-a,w+a,d);}`)
 { vec2 s=gl_FragCoord.xy/uRes; vec2 o=vec2(1.6)/uRes; vec4 m=texture2D(uRefl,s)*.36+(texture2D(uRefl,s+o)+texture2D(uRefl,s-o)+texture2D(uRefl,s+vec2(o.x,-o.y))+texture2D(uRefl,s+vec2(-o.x,o.y)))*.16;
   float f=.24+.76*pow(1.-clamp(dot(normalize(vViewPosition),normal),0.,1.),4.); f*=uReflK;
   outgoingLight=outgoingLight*(1.-m.a*min(f*1.2,.5))+m.rgb*f; }
+if(uFog>.002){ vec2 p=vW.xz; float a=texture(uLn,vec3(p*.050,uT*.0045)).x, b=texture(uLn,vec3(p*.13+a*.25,uT*.007+.5)).y; vec2 u=(p+4.)/8.+(vec2(a,b)-.5)*.045; float v=smoothstep(.22,.80,texture2D(uV,u).r);
+  float smk=smoothstep(.30,.85,a*.65+b*.5); outgoingLight=mix(outgoingLight,outgoingLight*mix(.13,1.,v)+vec3(.010,.019,.026)*(1.-v)*smk,uFog); }
 #include <opaque_fragment>`);
 };
 const board = new T.Mesh(new T.PlaneGeometry(8, 8).rotateX(-Math.PI / 2), boardMat); board.receiveShadow = true;
@@ -318,7 +323,7 @@ const FN = { p: 46, n: 56, b: 58, r: 54, q: 64, k: 68 }, GRAV = { p: 11, n: 11, 
 const DIR14 = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1], ...[1, -1].flatMap(x => [1, -1].flatMap(y => [1, -1].map(z => [x * .577, y * .577, z * .577])))];
 const goldSh = new T.MeshStandardMaterial({ color: 0xe9b862, metalness: .72, roughness: .52, emissive: 0xff8a24, emissiveIntensity: .10 });
 /* 内壁：凿痕粗金，热气只从石缝的脉络里透出来 */
-goldSh.customProgramCacheKey = () => 'goldrough'; goldSh.onBeforeCompile = s => { s.uniforms.uN3 = { value: NOI };
+goldSh.customProgramCacheKey = () => 'goldrough'; goldSh.onBeforeCompile = s => { self.SX.lampU?.(s); s.uniforms.uN3 = { value: NOI };
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGp=position;\n#if defined(USE_INSTANCING)&&!defined(USE_BATCHING)\nvGp=position*.07+float(gl_InstanceID)*.37;\n#endif');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGp; uniform highp sampler3D uN3; vec4 g4(vec3 p){ vec3 f=fract(p); return texture(uN3,(floor(p)+f*f*(3.-2.*f)+.5)/32.); }')
     .replace('#include <color_fragment>', '#include <color_fragment>\nvec4 gA=g4(vGp*19.+2.),gB=g4(vGp*57.+7.); float gM=smoothstep(.55,.66,gA.w+.22*(gB.w-.5)); diffuseColor.rgb=mix(vec3(.150,.122,.094)*(.55+.9*gB.x),diffuseColor.rgb*(.55+.6*gB.w),gM);')
@@ -817,7 +822,7 @@ const UPV = new V3(0, 1, 0), ZV = new V3(0, 0, 1);
    画面 → 泛光（逐级缩小再放大） → 色调映射、冲击波、锐化，一次合成。
    画面停下来时用亚像素抖动连叠 8 帧，越停越清楚，不需要重建缓冲。 */
 const FIN = {
-  uniforms: { tDiffuse: { value: null }, tBloom: { value: null }, bl: { value: .30 }, mixK: { value: 1 }, toneMappingExposure: { value: 1 }, px: { value: new T.Vector2() }, asp: { value: 1 }, sharp: { value: .55 }, ca: { value: 0 }, rad: { value: 0 }, foc: { value: new T.Vector2(.5, .5) }, white: { value: 0 }, mono: { value: 0 }, bar: { value: 0 }, vig: { value: 0 }, cool: { value: 0 }, tint: { value: new T.Color(1, .93, .8) }, rip: { value: [new T.Vector4(), new T.Vector4()] } },
+  uniforms: { tDiffuse: { value: null }, tBloom: { value: null }, bl: { value: .30 }, mixK: { value: 1 }, toneMappingExposure: { value: 1 }, px: { value: new T.Vector2() }, asp: { value: 1 }, sharp: { value: .55 }, ca: { value: 0 }, rad: { value: 0 }, foc: { value: new T.Vector2(.5, .5) }, white: { value: 0 }, mono: { value: 0 }, bar: { value: 0 }, vig: { value: 0 }, cool: { value: 0 }, tint: { value: new T.Color(1, .93, .8) }, rip: { value: [new T.Vector4(0, 0, 0, 0), new T.Vector4(0, 0, 0, 0)] } },
   vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
   fragmentShader: `
 varying vec2 vUv; uniform sampler2D tDiffuse,tBloom; uniform float bl,mixK; uniform vec2 px,foc; uniform float asp,sharp,ca,rad,white,mono,bar,vig,cool; uniform vec3 tint; uniform vec4 rip[2];
@@ -862,7 +867,7 @@ function build() {
 const bgc = scene.background, FXR = self.FXR = {};
 function shadows() {                                       // 没有东西挪动就不重画阴影
   let k = Math.round(rig.rotation.y * 2000) + shards.length * 7.31; for (const p of all()) { const o = p.g.position, r = p.g.rotation, c = p.g.scale; k += (o.x * 3.17 + o.y * 7.77 + o.z * 5.31 + r.x * 2.3 + r.y * 4.1 + r.z * 1.7 + c.x * 6.1 + c.y * 9.7) * (1 + p.g.id % 97) + (p.g.visible ? 1.7 : 0) + p.rig.ver * .137; }
-  if (shardMove || Math.abs(k - shadowKey) > .002 || self.SX.casts()) { shadowKey = k; R.shadowMap.needsUpdate = true; }
+  if (shardMove || Math.abs(k - shadowKey) > .002) { shadowKey = k; R.shadowMap.needsUpdate = key.shadow.needsUpdate = true; const L = self.LIGHT; if (L) for (const l of L.lamps) if (l.k > 0) l.L.shadow.needsUpdate = true; } else if (self.SX.casts()) R.shadowMap.needsUpdate = true;
 }
 function world() {
   shadows();
@@ -933,6 +938,7 @@ function step(real) {
     const r = p.r; if (r?.on) { const L = Math.hypot(r.x, r.z); if (!p.lock) p.g.position.y += r.lift = r.y + RK[p.type][0] * Math.sin(L) * .92; RQ.setFromEuler(RE.set(p.tilt.y, p.yaw + r.a, -p.tilt.x, 'YXZ')); p.g.quaternion.setFromAxisAngle(RV.set(L ? r.z / L : 1, 0, L ? -r.x / L : 0), L).multiply(RQ); } else p.g.rotation.set(p.tilt.y, p.yaw, -p.tilt.x, 'YXZ'); p.sync();
   }
   let ch = 0; const kh = 1 - Math.exp(-real * 16); for (let i = 0; i < 256; i++) { const d = hlT[i] - hl[i]; if (Math.abs(d) > .002) { hl[i] += d * kh; ch = 1; } else hl[i] = hlT[i]; } if (ch) hlTex.needsUpdate = true;
+  { const kf = 1 - Math.exp(-real * 5); let f = 0; for (let i = 0; i < 64; i++) { const d = fogT[i] - fogV[i]; if (Math.abs(d) > .003) { fogV[i] += d * kf; f = 1; } else fogV[i] = fogT[i]; fogB[i] = fogV[i] * 255; } if (f) { fogTex.needsUpdate = true; until = Math.max(until, performance.now() + 100); } U.uFog.value += (fogK - U.uFog.value) * kf; }
   checkK += ((checkSq ? 1 : 0) - checkK) * kh * .5; U.uC.value.z = checkK;
   dimV += (dimT - dimV) * (1 - Math.exp(-real * 9)); { const k = Math.min(1, dimV); key.intensity = 2.7 * k * LS.ki; rim.intensity = .5 * lerp(.45, 1, k) * LS.ri; scene.environmentIntensity = .62 * lerp(.12, 1, k) * LS.ei; goldEnv.v = k; fin.uniforms.toneMappingExposure.value = Math.max(1, dimV); }
   shake *= Math.exp(-real * 8.5); stepCam(real * Math.min(tempo, 3)); pv.addScaledVector(punch, -210 * real).multiplyScalar(Math.exp(-real * 17)); punch.addScaledVector(pv, real);
@@ -947,7 +953,7 @@ function busy(t) { return menu || tweens.length || shards.length || dust.list.le
 let tail = 0, turn = 0; const calm = () => checkSq || self.LIFE?.busy;          // 将军时格子上的红光也在这里慢慢呼吸
 function frame(t) {
   requestAnimationFrame(frame); if (self.__manual || document.hidden) { prev = t; warm = 0; return; }
-  if (!busy(t)) { const raw = Math.min((t - prev) / 1000, .05), lv = calm(); warm = 0; if (lv) { if (!q && raw < .03) return; prev = t; tail = 20; step(raw); } else { prev = t; if (tail) tail--; } const go = lv || tail > 0; if (go || (still < 8 && ++idle > 6)) { const [x, y] = HAL[go ? ++turn & 7 : still]; if (cam.view) { const { offsetX: a, offsetY: b } = cam.view, s = W / RW; cam.view.offsetX += (x - .5) * s; cam.view.offsetY += (y - .5) * s; cam.updateProjectionMatrix(); still = go ? Math.min(6, still + 1) : still + 1; render(still); cam.view.offsetX = a; cam.view.offsetY = b; cam.updateProjectionMatrix(); } } return; }
+  if (!busy(t)) { const raw = Math.min((t - prev) / 1000, .05), lv = calm() || self.SX.alive(); warm = 0; if (lv) { if ((!q || !calm()) && raw < .03) return; prev = t; tail = 20; step(raw); } else { prev = t; if (tail) tail--; } const go = lv || tail > 0; if (go || (still < 8 && ++idle > 6)) { const [x, y] = HAL[go ? ++turn & 7 : still]; if (cam.view) { const { offsetX: a, offsetY: b } = cam.view, s = W / RW; cam.view.offsetX += (x - .5) * s; cam.view.offsetY += (y - .5) * s; cam.updateProjectionMatrix(); still = go ? Math.min(6, still + 1) : still + 1; render(still); cam.view.offsetX = a; cam.view.offsetY = b; cam.updateProjectionMatrix(); } } return; }
   still = idle = 0; const raw = (t - prev) / 1000; prev = t; step(Math.min(raw, .04)); render();
   // 掉帧就尽快降一档；载入期间的抖动不算数
   if (forced !== undefined || pref !== 'auto' || raw > .12 || !self.PACKED || ++warm < 14) return; hist.push(raw); if (hist.length < 24) return; const f = hist.sort((a, b) => a - b)[14]; hist = [];
@@ -965,7 +971,7 @@ async function sharpen(M) {
   }
 }
 self.SX = { get shards() { return shards; },  lightset, aim: keyFrom, bank, goldSh, drop: p => { if (pieces[p.sq] === p) delete pieces[p.sq]; }, chipoff, set floor(v) { TABLE = v; }, shock, rumble, nudge,
-  T, V3, R, scene, root, props, cam, stat, E, tw, wait, hitstop, nz, shot, compile, bench, world, shardGeos, smooth5, get clk() { return clk; }, get hold() { return hold; }, get hover() { return hover; }, get rat() { return rat; }, idleP, calmNow: () => !tweens.length && !shards.length && !menu, get dtk() { return dtk; }, get now() { return now; }, get q() { return q; }, get auto() { return forced === undefined && pref === 'auto'; }, setQ: v => { q = v; build(); }, casts: () => false, cleave, solids, warmShards, drill, get shards() { return shards; }, blob: () => new T.Mesh(blobGeo, new T.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, opacity: .6 })), cuts: () => [...CUT.w.flat(), ...CUT.b.flat()], wave, quake, kick, trace, mote, burst, skirt, stream, gather, spark, rnd, lerp, clamp, HT, VAL, GEOS, LODS, MAT, stoneMat, statue, goldIn, gilt, flash, aura, travel, arrive, land, settle, dread, shatter, form, melt, prop, point, SIG, steppers, fin, cine, reduced, sq, wake, goldEnv,
+  T, V3, R, scene, root, props, cam, stat, E, tw, wait, hitstop, nz, shot, compile, bench, world, shardGeos, smooth5, get clk() { return clk; }, get hold() { return hold; }, get hover() { return hover; }, get rat() { return rat; }, idleP, calmNow: () => !tweens.length && !shards.length && !menu, get dtk() { return dtk; }, get now() { return now; }, get q() { return q; }, get auto() { return forced === undefined && pref === 'auto'; }, setQ: v => { q = v; build(); }, casts: () => false, noise: NOI, alive: () => false, half: dm.uniforms.h, fog: v => { fogK = v ? 1 : 0; if (v) for (let i = 0; i < 64; i++) fogT[i] = v.has(i) ? 1 : 0; wake(1); }, cleave, solids, warmShards, drill, get shards() { return shards; }, blob: () => new T.Mesh(blobGeo, new T.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, opacity: .6 })), cuts: () => [...CUT.w.flat(), ...CUT.b.flat()], wave, quake, kick, trace, mote, burst, skirt, stream, gather, spark, rnd, lerp, clamp, HT, VAL, GEOS, LODS, MAT, stoneMat, statue, goldIn, gilt, flash, aura, travel, arrive, land, settle, dread, shatter, form, melt, prop, point, SIG, steppers, fin, cine, reduced, sq, wake, goldEnv,
   dim: v => { dimT = v; }, heading: () => azT + orbT, get aspect() { return W / H; }, get pol() { return pol; }, pieces: () => pieces, active: () => false, reset: () => {}, onBlow: null, pick: null, mir: { value: 0 }, blow: (...a) => blow(...a), gloss,
 };
 self.Scene = {

@@ -173,8 +173,8 @@ const PAIR = {
     [k, { d: 4.4, eye: [[1, r, .9], [3.6, null]], k: { look: [[1.8, 0, 0, 0], [2.2, .16, 0, 0], [2.7, 0, 0, 0]], smile: [[1.6, .5, .5], [3, .7, .7]], lid: [[2, .4, .4], [2.6, .1, .1]] } }, 0] ],
 };
 const KQ = ['tease', 'bow', 'caught']; let kq = Math.floor(rnd(3));
-function play(L) { for (const [p, a, d = 0] of L) if (p.sq && S.idleP(p)) { const A = soul(p); A.acts.length = 0; A.act(d ? { ...a, d: a.d + d, k: Object.fromEntries(Object.entries(a.k).map(([c, K]) => [c, K.map(([t, ...v]) => [t + d, ...v])])), eye: a.eye?.map(([t, ...v]) => [t + d, ...v]) } : a); } }
-const clear = p => S.idleP(p) && !(p.soul?.acts.length) && !/^(fear|check)/.test(p.soul?.mood || '');
+function play(L) { for (const [p, a, d = 0] of L) if (p.sq && !p.frozen && S.idleP(p)) { const A = soul(p); A.acts.length = 0; A.act(d ? { ...a, d: a.d + d, k: Object.fromEntries(Object.entries(a.k).map(([c, K]) => [c, K.map(([t, ...v]) => [t + d, ...v])])), eye: a.eye?.map(([t, ...v]) => [t + d, ...v]) } : a); } }
+const clear = p => !p.frozen && S.idleP(p) && !(p.soul?.acts.length) && !/^(fear|check)/.test(p.soul?.mood || '');
 
 /* ---------- 什么时候演 ---------- */
 let gap = 3, gone = 0, last = [], cool = {}, was = null;
@@ -186,7 +186,7 @@ function pairs() {
 }
 function direct() {                                    // 挑一段来演
   const R2 = pairs(), wt = R2.reduce((s, x) => s + x[3], 0); if (wt && Math.random() < Math.min(.62, .25 + wt * .05)) { let u = Math.random() * wt, c = R2[0]; for (const x of R2) { if ((u -= x[3]) <= 0) { c = x; break; } } let [n, a, b] = c; cool[n] = gone + (n === 'kq' ? 26 : 34); if (n === 'kq') n = KQ[kq++ % 3]; play(PAIR[n](a, b)); return n; }
-  const P = Object.values(S.pieces()).filter(p => p.sq && S.idleP(p) && !p.soul?.acts.length && !last.includes(p)); if (!P.length) return; const p = pick(P.concat(P.filter(x => x.type !== 'p'), P.filter(x => /[kq]/.test(x.type)))); last.push(p); if (last.length > 6) last.shift();
+  const P = Object.values(S.pieces()).filter(p => p.sq && !p.frozen && S.idleP(p) && !p.soul?.acts.length && !last.includes(p)); if (!P.length) return; const p = pick(P.concat(P.filter(x => x.type !== 'p'), P.filter(x => /[kq]/.test(x.type)))); last.push(p); if (last.length > 6) last.shift();
   const m = p.soul?.mood || '', fear = /^(fear|check)/.test(m); const a = fear ? NERVE[p.type] : pick(Object.values(SOLO[p.type])); play([[p, a()]]); return p.type;
 }
 /* 一步走完：附近的棋子看一眼落点；有子被吃，旁边的同伴低头，吃子的一方点头 */
@@ -196,11 +196,15 @@ function moved(to, color, took) {
 }
 steppers.push((dt, real) => {
   L.n = 0; const on = !S.active(); for (const p of Object.values(S.pieces())) {
-    if (S.hold?.p === p && was !== p) { was = p; soul(p).acts.length = 0; } const A = p.soul; if (!A) continue; if (A.live || (!S.idleP(p) && (A.acts.length || A.g.y || A.m.some(x => x)))) { A.step(Math.min(.05, on ? real : dt)); if (A.live) L.n++; }
+    if (S.hold?.p === p && was !== p) { was = p; soul(p).acts.length = 0; } const A = p.soul; if (!A || (p.frozen && !p.lock)) continue; if (A.live || (!S.idleP(p) && (A.acts.length || A.g.y || A.m.some(x => x)))) { A.step(Math.min(.05, on ? real : dt)); if (A.live) L.n++; }
   } if (!S.hold) was = null;
 });
+/* 灯没照到的时候偷偷动一下：石头一顿一顿地换个姿势，马上又停住，装作没动过 */
+const twitch = p => { if (off() || p.frozen || !S.idleP(p) || p.soul?.acts.length) return; const s = pick([1, -1]), u = rnd(.7, 1.15), t = rnd(1.1, 2), T1 = t + .11, two = Math.random() < .45;
+  const look = [[0, 0, 0, 0], [.10, .04 * u, .34 * s * u, .16 * s * u], [t, .04 * u, .34 * s * u, .16 * s * u], two ? [T1, .10 * u, -.18 * s * u, -.10 * s * u] : [T1, 0, 0, 0]], chest = [[0, 0, 0, 0], [.13, .10 * u, .12 * s * u, 0], [t, .10 * u, .12 * s * u, 0], two ? [T1, .13 * u, -.06 * s * u, 0] : [T1, 0, 0, 0]], d = two ? t + 1.3 : T1 + .02; if (two) { look.push([d - .12, ...look[3].slice(1)]); chest.push([d - .12, ...chest[3].slice(1)]); }
+  play([[p, { d, k: { look, chest, ...(p.type === 'n' ? { ears: [[0, 0, 0], [.08, -.5, .1], [t, -.5, .1], [T1, 0, 0]] } : p.type === 'p' || p.type === 'r' ? { '@hips': [[0, 0, 0, 0], [.12, .03 * s, -.03, .03], [t, .03 * s, -.03, .03], [T1, 0, 0, 0]] } : { HL: [[0, 0, 0, 0], [.12, 0, .05, .05], [t, 0, .05, .05], [T1, 0, 0, 0]] }) } }]]); };
 /* 指针停在哪枚棋子上，它就抬眼看你一眼 */
 let hov = null; const greet = () => { const h = S.hover; if (h === hov) return; hov = h; const p = h && at(h); if (p && clear(p) && !off()) play([[p, { d: 2.6, eye: [[0, 'cam'], [1.9, null]], k: { brow: [[.5, .006, 0], [1.5, .004, 0]], smile: [[.6, .7, .7], [1.8, .5, .5]], look: [[.7, 0, 0, 0], [1, .10, 0, 0], [1.3, 0, 0, 0]], ears: [[.3, .35, 0], [1.6, .3, 0]] } }]]); };
-const L = self.LIFE = { off: false, n: 0, get busy() { return this.n > 0; }, read, moved, play, PAIR, SOLO, NERVE, soul, direct, calm: calmAll, tick(dt) { gone += dt; greet(); if (off() || !G || !still()) { gap = Math.max(gap, 1.6); return; } if (L.n > 0) return; if ((gap -= dt) <= 0) { gap = rnd(4.5, 10); direct(); } } };
+const L = self.LIFE = { off: false, twitch, n: 0, get busy() { return this.n > 0; }, read, moved, play, PAIR, SOLO, NERVE, soul, direct, calm: calmAll, tick(dt) { gone += dt; greet(); if (off() || !G || !still()) { gap = Math.max(gap, 1.6); return; } if (L.n > 0) return; if ((gap -= dt) <= 0) { gap = rnd(4.5, 10); direct(); } } };
 let t0 = performance.now(); setInterval(() => { const t = performance.now(), d = Math.min(1, (t - t0) / 1000); t0 = t; if (!self.__manual && !document.hidden) L.tick(d); }, 220);
 })();

@@ -20,28 +20,21 @@ const think = (s, o) => new Promise(ok => {
 /* ---------- 灯 ---------- */
 const layer = new T.Group(); S.scene.add(layer);
 const draw = (n, f) => { const c = document.createElement('canvas'); c.width = c.height = n; f(c.getContext('2d'), n); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; };
-const gobo = draw(256, (x, n) => { x.fillStyle = '#000'; x.fillRect(0, 0, n, n); x.filter = 'blur(7px)'; x.fillStyle = '#fff'; x.fillRect(24, 24, n - 48, n - 48); });
-const frameTx = draw(384, (x, n) => {                    // 三乘三的灯框：四角加重的细金线
-  x.strokeStyle = '#fff'; x.lineWidth = 5; x.globalAlpha = .55; x.strokeRect(8, 8, n - 16, n - 16); x.globalAlpha = 1; x.lineWidth = 13; const a = 9, b = n - 9, l = 58;
+const frameTx = draw(512, (x, n) => {                    // 三乘三的窗框：一圈细线，四角略重
+  x.strokeStyle = '#fff'; x.shadowColor = '#fff'; x.shadowBlur = 9; const a = 12, b = n - 12, l = 54; x.lineWidth = 2.5; x.globalAlpha = .7; x.strokeRect(a, a, b - a, b - a); x.globalAlpha = 1; x.lineWidth = 5;
   for (const [X, Y, i, j] of [[a, a, 1, 1], [b, a, -1, 1], [a, b, 1, -1], [b, b, -1, -1]]) { x.beginPath(); x.moveTo(X + i * l, Y); x.lineTo(X, Y); x.lineTo(X, Y + j * l); x.stroke(); }
 });
 const flat = (tx, size, color, y) => { const m = new T.Mesh(new T.PlaneGeometry(size, size), new T.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false, color, opacity: 0, toneMapped: false, blending: T.AdditiveBlending })); m.rotation.x = -Math.PI / 2; m.position.y = y; m.renderOrder = 3; m.visible = false; layer.add(m); return m; };
 class Lamp {
-  constructor(w) {
-    this.w = w; const c = this.c = w ? 0xa9cfff : 0xffc877; const L = this.L = new T.SpotLight(c, 0, 0, .3, .2, 0); L.castShadow = true; L.shadow.mapSize.set(1024, 1024); L.shadow.bias = -.0006; L.shadow.normalBias = .02; L.shadow.radius = 4; L.shadow.camera.near = 2; L.shadow.camera.far = 14; L.map = gobo;
-    L.angle = Math.atan(1.86 / 8.2); L.position.set(0, 8.2, 0); S.scene.add(L, L.target); this.F = flat(frameTx, 3.04, c, .014); this.k = 0; this.to = 0; this.f = 0; this.ft = 0; this.p = new V3(); this.q = new V3(); this.on = -1; this.seen = false;
-  }
-  /* lit：亮不亮；没亮时只显示灯框（午夜里预览不能漏出对方的位置） */
-  set(i, lit, frame = true) { if (i < 0) { this.to = this.ft = 0; this.on = -1; } else { const L = g.LAMPS()[i], c = at(L[4]); this.q.copy(c); if (!this.k && !this.f) this.p.copy(c); this.to = lit ? 1 : 0; this.ft = frame ? 1 : 0; this.on = i; } S.wake?.(1); self.Scene.wake(1.2); }
-  step(dt) {
-    const e = 1 - Math.exp(-dt * 13), h = G && !G.pal && G.me ? -1 : 1; this.k += (this.to - this.k) * (1 - Math.exp(-dt * 9)); this.f += (this.ft - this.f) * e; if (this.k < .004 && !this.to) this.k = 0; if (this.f < .004 && !this.ft) this.f = 0; this.p.lerp(this.q, e);
-    this.L.target.position.copy(this.p); this.L.position.set(this.p.x, 8.2, this.p.z + h * 3.2); this.L.intensity = this.k * (this.w === (G && !G.pal ? G.me : 0) ? 6.5 : 2.4); this.F.visible = this.f > 0; this.F.material.opacity = this.f * .95; this.F.position.set(this.p.x, .014, this.p.z);
-  }
+  constructor(w) { this.w = w; this.B = LIGHT.lamps[w]; this.c = w ? 0xa9cfff : 0xffc877; this.F = flat(frameTx, 3.04, this.c, .014); this.f = 0; this.ft = 0; this.on = -1; }
+  /* lit：0 不亮，只显示窗框（午夜里预览不能漏出对方的位置）；0..1 是亮度。snap：正式照下去的一下 */
+  set(i, lit, frame = true, snap = false) { if (i < 0) { this.ft = 0; this.B.aim(null); } else { const L = g.LAMPS()[i], c = at(L[4]); this.B.aim(c, +lit, snap); this.ft = frame ? 1 : 0; if (!this.f) this.F.position.set(c.x, .014, c.z); this.q = c; } this.on = i; self.Scene.wake(1.2); }
+  step(dt) { this.f += (this.ft - this.f) * (1 - Math.exp(-dt * 12)); if (this.f < .004 && !this.ft) this.f = 0; this.F.visible = this.f > 0; this.F.material.opacity = this.f * (.85 - .5 * Math.min(1, this.B.k)); if (this.B.k > .02) { this.F.position.x = this.B.p.x; this.F.position.z = this.B.p.z; } else if (this.q) this.F.position.lerp(this.q.setY(.014), 1 - Math.exp(-dt * 13)); }
 }
 const lamps = [new Lamp(0), new Lamp(1)];
 
 /* ---------- 石像身上的记号 ---------- */
-const ringTx = draw(192, (x, n) => { x.strokeStyle = '#fff'; x.lineWidth = 11; x.beginPath(); x.arc(n / 2, n / 2, n / 2 - 14, 0, 7); x.stroke(); });
+const ringTx = draw(256, (x, n) => { x.strokeStyle = '#fff'; x.shadowColor = '#fff'; x.shadowBlur = 10; x.lineWidth = 7; x.beginPath(); x.arc(n / 2, n / 2, n / 2 - 18, 0, 7); x.stroke(); x.shadowBlur = 0; x.lineWidth = 2; x.globalAlpha = .7; x.beginPath(); x.arc(n / 2, n / 2, n / 2 - 30, 0, 7); x.stroke(); });
 const dashTx = draw(192, (x, n) => { x.strokeStyle = '#fff'; x.lineWidth = 9; x.setLineDash([26, 21]); x.beginPath(); x.arc(n / 2, n / 2, n / 2 - 20, 0, 7); x.stroke(); });
 const eyeTx = draw(128, (x, n) => { x.translate(n / 2, n / 2); x.fillStyle = '#06100dd9'; x.beginPath(); x.arc(0, 0, 58, 0, 7); x.fill(); x.lineWidth = 8; x.strokeStyle = x.fillStyle = '#9ee7ff'; x.beginPath(); x.moveTo(-40, 0); x.quadraticCurveTo(0, -40, 40, 0); x.quadraticCurveTo(0, 40, -40, 0); x.stroke(); x.beginPath(); x.arc(0, 0, 12, 0, 7); x.fill(); });
 const pool = []; let used = 0;
@@ -67,18 +60,30 @@ const seenBy = w => g.sees(now().b, w, cells(now().lamp[w]));
 /* 午夜：每一方只知道自己看得见的，看不见的地方记着最后一次见到的样子 */
 function remember() { if (!dark()) return; const b = now().b; G.mem ??= [0, 1].map(w => Array.from(b, p => p && g.S(p) !== w ? p : 0)); for (const w of [0, 1]) g.look(G.mem[w], b, w, seenBy(w)); }
 function lay() { const map = {}, b = now().b; for (let q = 0; q < 64; q++) if (b[q]) map[nm(q)] = col(g.S(b[q])) + KIND[g.T(b[q])]; Scene.setPosition(map, G.caps); mood(); veil(); }
-const mood = () => S.dim(G.over ? .8 : dark() ? .16 : .33);
+const COOL = [[.66, .90, 1.24], 1, [.8, 1, 1.15], 1.5, 1], mood = () => { S.lightset(...(G.over ? [[1, 1, 1], 1, [1, 1, 1], 1, 1] : COOL)); S.dim(G.over ? .8 : dark() ? .16 : .185); };
 function veil() {                                       // 看不见的石像藏起来
-  const v = dark() && !G.over ? seenBy(G.me) : null; for (const k in S.pieces()) { const p = S.pieces()[k], show = !v || p.color === col(G.me) || v.has(idx(k)); p.g.visible = show; p.blob.visible = show; } Scene.wake(.6);
+  const v = dark() && !G.over ? seenBy(G.me) : null; for (const k in S.pieces()) { const p = S.pieces()[k], show = !v || p.color === col(G.me) || v.has(idx(k)); p.g.visible = show; p.blob.visible = show; } S.fog(v); Scene.wake(.6);
 }
-function stare() {                                      // 你一眨眼，没被照住的敌人就都看着你
-  if (reduced || !self.LIFE) return; const s = now(), held = new Set(s.held); for (const k in S.pieces()) { const p = S.pieces()[k], A = LIFE.soul(p), on = !G.over && p.color === col(foe()) && !held.has(idx(k)); A.feel(on ? 'stare' : 'calm', {}, on ? 'cam' : null); }
+/* 石像对光的反应：照住的停在那一刻，眼睛灭掉；没照住的眼睛亮着，头跟着灯转，灯不在时就盯着你 */
+let stirT = 2;
+function stir() {
+  const P = S.pieces(); if (!G) { LIGHT.setEyes(Object.values(P).filter(p => p.color === 'b').map(p => [p, .8])); return; }
+  const s = now(), f = col(G.pal ? 1 - s.t : foe()), aiming = !!G.n && s.t !== (G.pal ? 1 - s.t : foe()) && G.aimAt >= 0, vis = dark() && !G.over ? seenBy(G.me) : null, still = new Set(G.over ? [] : s.held), awake = new Set(s.awake), L = [], lp = LIGHT.lamps[s.t].p;
+  if (aiming) for (const q of g.catches(s, G.aimAt)) if (!vis || vis.has(q)) still.add(q);
+  for (const k in P) { const p = P[k], q = idx(k), on = !G.over && p.color === f && !still.has(q) && (!vis || vis.has(q)); p.frozen = still.has(q) && !reduced; if (on) L.push([p, awake.has(q) ? 1.3 : .8]); if (!reduced && self.LIFE) LIFE.soul(p).feel(on ? aiming ? 'lamp' : 'stare' : 'calm', {}, on ? aiming ? lp : 'cam' : null); }
+  LIGHT.setEyes(L);
 }
+LIGHT.onMove = () => { if (!G?.n || reduced || !self.LIFE) return; const l = LIGHT.lamps[G.n.t]; if (l.v.lengthSq() > .02) for (const p of Object.values(S.pieces())) if (p.soul?.eye === l.p) p.soul.live = true; };
+/* 轮到你想的时候，暗处的石像隔一会儿偷偷动一下；没开局时灯在棋盘上慢慢游走 */
+const drift = dt => {
+  if (document.hidden || reduced || (stirT -= dt) > 0) return; if (!G) { stirT = 4.2; const c = lamps[0].on; if (c >= 0) { const r = Math.min(5, Math.max(0, (c / 6 | 0) + [-1, 0, 1][Math.random() * 3 | 0])), k = Math.min(5, Math.max(0, c % 6 + [-2, -1, 1, 2][Math.random() * 4 | 0])); lamps[0].set(r * 6 + k, true, false); } return; }
+  stirT = 1.5 + Math.random() * 2.2; if (G.over || busy || !S.calmNow()) return; const f = col(G.pal ? 1 - now().t : foe()), P = Object.values(S.pieces()).filter(p => p.color === f && !p.frozen && p.g.visible); if (P.length && self.LIFE) LIFE.twitch(P[Math.random() * P.length | 0]);
+};
 const plan = (s, dk) => {                               // 午夜里按“走的一方以为的棋盘”列出走法，不泄露看不见的石像
   if (!dk) return g.moves(s); const v = g.sees(s.b, s.t, cells(s.lamp[s.t])), b = Int8Array.from(s.b, (p, q) => p && g.S(p) !== s.t && !v.has(q) ? 0 : p); return g.moves({ ...s, b });
 }, legal = f => plan(G.s, dark()).filter(m => f === undefined || m.f === f);
 function marksNow() {
-  used = usedE = 0; pool.forEach(m => { m.visible = false; }); eyes.forEach(m => { m.visible = false; }); if (!G) { Scene.marks({}); return; }
+  used = usedE = 0; pool.forEach(m => { m.visible = false; }); eyes.forEach(m => { m.visible = false; }); if (!G) { Scene.marks({}); stir(); return; }
   const s = now(), o = { last: G.last && (!dark() || G.lastSeen) ? G.last : [] }, vis = dark() && !G.over ? seenBy(G.me) : null, ok = q => !vis || vis.has(q), me = G.pal ? s.t : G.me;
   if (!G.over) {
     if (sel !== null && !G.n) { const L = legal(sel); o.sel = nm(sel); o.legal = L.filter(m => !s.b[m.t] && m.e == null || (vis && !ok(m.t))).map(m => nm(m.t)); o.caps = L.filter(m => (s.b[m.t] || m.e != null) && ok(m.t)).map(m => nm(m.t)); }
@@ -91,7 +96,7 @@ function marksNow() {
     }
     if (vis) for (let q = 0; q < 64; q++) if (G.mem[G.me][q] && !vis.has(q)) ring(q, dashTx, 0x9aa79f, .34, .8);
   }
-  if (cursor !== null) o.cursor = nm(cursor); Scene.marks(o);
+  if (cursor !== null) o.cursor = nm(cursor); Scene.marks(o); stir();
 }
 
 /* ---------- 走子的画面 ---------- */
@@ -109,8 +114,10 @@ async function move(m) {
   const w = G.s.t, k = token, before = G.s; if (dark()) m = g.bump(before.b, m, w); busy = true; sel = null; Scene.release(); lamps[w].set(-1); const n = g.step(before, m); G.n = n; G.aimAt = -1; paint(); await show(m, before, w); if (k !== token) return false; remember(); mood(); veil(); busy = false;
   const e = g.ended(n); if (e && e.y === 'king') { finish(e); return false; } return true;
 }
+/* 摆到某个局面时，只有刚照过的那盏灯亮着 */
+const relight = () => { const w = 1 - G.s.t, i = G.s.lamp[w]; if (i >= 0) lamps[w].set(i, true); };
 async function shine(i) {
-  const w = G.n.t, k = token, got = g.catches(G.n, i).length; G.s = g.aim(G.n, i); G.n = null; G.aimAt = -1; busy = true; lamps[w].set(i, true); lamps[1 - w].set(-1); Snd.gleam?.(.5); if (got) Snd.ring(Math.min(5, got)); remember(); veil(); stare(); marksNow(); paint(); save(); await Scene.wait(.5); if (k !== token) return; busy = false; marksNow();
+  const w = G.n.t, k = token, got = g.catches(G.n, i).length; G.s = g.aim(G.n, i); G.n = null; G.aimAt = -1; busy = true; lamps[w].set(i, true, true, true); lamps[1 - w].set(-1); Snd.lamp?.(w); if (got) setTimeout(() => Snd.ring(Math.min(5, got)), 260); remember(); veil(); marksNow(); paint(); save(); await Scene.wait(.5); if (k !== token) return; busy = false; marksNow();
   const e = g.ended(G.s); if (e) return finish(e); next();
 }
 /* 每回合开始 */
@@ -125,7 +132,11 @@ async function robot(fixed) {
   G.seen[w].push((dark() ? g.belief(G.n.b, w, G.mem[w], seenBy(w)) : G.n.b).join()); busy = true; await Scene.wait(.25); if (k !== token) return; shine(a ? a.L : 14);
 }
 async function finish(e) {
-  G.over = e; busy = false; beating(false); lamps.forEach(l => l.set(-1)); mood(); veil(); marksNow(); paint(); save(); const k = token; if (G.lesson) return lessonDone(e);
+  G.over = e; busy = false; beating(false); lamps.forEach(l => l.set(-1)); marksNow(); paint(); save(); const k = token;
+  if (G.fell && !G.lesson && !reduced) {                // 王倒下：全场先黑下来，只剩一束光落在拿下王的那尊石像上
+    S.lightset(...COOL); S.dim(.03); for (const p of Object.values(S.pieces())) p.g.visible = p.blob.visible = true; S.fog(null); await Scene.wait(.65); if (k !== token) return; LIGHT.lamps[e.w].aim(at(idx(G.last[1])), 1, true); Snd.lamp?.(e.w); Scene.wake(2); await Scene.wait(1.25); if (k !== token) return;
+  }
+  mood(); veil(); if (G.fell && !reduced && !G.lesson) LIGHT.lamps[e.w].to = .42; if (G.lesson) return lessonDone(e);
   if (e.w >= 0) Scene.glory(col(e.w)); await Scene.wait(1.3); if (k !== token) return; const n = Math.ceil((G.s.ply + (G.n ? 1 : 0)) / 2);
   const who = foeName(); $('endT').textContent = e.w < 0 ? '和棋' : G.pal ? (e.w ? '黑方胜' : '白方胜') : e.w === G.me ? '你赢了' : e.y === 'resign' ? '你认输了' : '你的王倒下了'; $('endS').textContent = e.y === 'resign' ? (e.w === G.me ? `${who}认输了，下到第 ${n} 回合。` : `下到第 ${n} 回合。`) : e.w < 0 ? '双方连续 40 回合没有吃子，也没有动兵。' : `第 ${n} 回合，${G.pal ? '输的一方没照住最后那尊石像。' : e.w === G.me ? (G.net ? '对方的灯没照住你最后那尊石像。' : '它的灯没照住你最后那尊石像。') : '有一尊石像在你的灯外动了。'}`; if (G.net) sync(); $('note').classList.remove('on'); $('end').hidden = false; $('coach').hidden = true; $('again').focus();
 }
@@ -133,7 +144,7 @@ async function finish(e) {
 /* ---------- 三步上手 ---------- */
 const parse = t => { const s = g.start(); s.b.fill(0); s.cr = 0; for (const x of t.split(' ')) s.b[idx(x)] = KIND.indexOf(x[2]) | (x[3] === 'b' ? 8 : 0); return s; };
 const LESSON = [
-  { a: '黑车正盯着你的王', b: '王先别动。随便走一步兵或马，再把灯照在黑车上。', ok: '定住了。被照住的石像，下一回合动不了。' },
+  { a: '黑车正盯着你的王', b: '王先别动。随便走一步兵或马，再把灯照在黑车上。', ok: '定住了，眼睛也灭了。被照住的石像，下一回合动不了。' },
   { a: '同一尊，不能连着照', b: '黑车刚被照过，头上亮着眼睛，这次照不住它。让王躲开。', ok: '躲开了。灯只能拖住一回合，不能一直靠它。' },
   { a: '让对方顾此失彼', b: '走一步马，让马和后同时瞄准黑王，两处要隔得够远。灯照哪里都行。', ok: '一盏灯照不住两处。现在把王吃掉。' },
 ];
@@ -192,7 +203,7 @@ function sync() {
 function enter(me) {
   const first = !G?.net || G.no !== R.no; token++; busy = false; view = ''; $('lobby').hidden = true; G = fresh({ net: true, no: R.no, mode: R.mode, me }); const t = G; let s = G.s;
   if (dark()) remember(); walk(R.mode, R.a, (s0, n, m, by) => { G.s = s0; G.n = n; if (m) { if (m.cap) G.caps[col(by)] += KIND[g.T(m.cap)]; G.last = [nm(m.f), nm(m.t)]; G.lastSeen = !dark() || by === me; } remember(); }); G.done = R.a.length; G.over = g.ended(now()) || (R.end ? { w: R.end.w, y: 'resign' } : null);
-  begin(); G.s.lamp.forEach((i, w) => { if (i >= 0 && !(G.n && w === G.n.t)) lamps[w].set(i, true); }); awake(); if (first && !R.a.length) { Snd.gleam?.(.6); note(me ? '你走黑方，白方先走' : '你走白方，先走一步'); }
+  begin(); relight(); awake(); if (first && !R.a.length) { Snd.gleam?.(.6); note(me ? '你走黑方，白方先走' : '你走白方，先走一步'); }
   if (G.over) { const e = G.over; G.over = null; finish(e); } else if (!G.n) next(); else pump(); keep();
 }
 /* 演对方的下一手 */
@@ -297,20 +308,20 @@ $('go').onclick = () => { const L = G.lesson; if (G.over && !L) return G.net ? a
 
 /* ---------- 开局、悔棋、存盘 ---------- */
 const plain = s => ({ ...s, b: [...s.b] }), full = s => ({ ...s, b: Int8Array.from(s.b) });
-function begin() { sel = null; cursor = null; $('end').hidden = true; Scene.menu(false); Scene.view(col(G.pal ? 0 : G.me)); Scene.setView(0, innerWidth > 620 ? .52 : null); lamps.forEach(l => l.set(-1)); remember(); lay(); paint(); marksNow(); stare(); }
+function begin() { sel = null; LIGHT.view.me = G.pal ? 0 : G.me; cursor = null; $('end').hidden = true; Scene.menu(false); Scene.view(col(G.pal ? 0 : G.me)); Scene.setView(0, innerWidth > 620 ? .52 : null); lamps.forEach(l => l.set(-1)); remember(); lay(); paint(); marksNow(); }
 const pickv = n => document.querySelector(`input[name=${n}]:checked`).value;
 function play(o) { token++; busy = false; G = fresh({ lv: +pickv('lv'), ...o }); begin(); save(); if (dark()) note('只有灯下和自己身边看得见'); next(); }
-function undo() { if (G?.net) return resign(); if (busy || !G || G.over) return; const u = G.back.pop(); if (!u) return; const o = JSON.parse(u); token++; G.s = full(o.s); G.n = null; G.caps = o.caps; G.last = o.last; G.aimAt = -1; begin(); G.s.lamp.forEach((i, w) => { if (i >= 0) lamps[w].set(i, w !== G.s.t); }); save(); }
-function home() { if (!leaveRoom()) return; token++; busy = false; G = null; beating(false); $('end').hidden = true; lamps.forEach(l => l.set(-1)); S.dim(1); marksNow(); Scene.setPosition(OPEN, { w: '', b: '' }); S.dim(.36); Scene.menu(true); Scene.view('w'); lamps[0].set(27, true, false); offerBack(); paint(); save(); }
+function undo() { if (G?.net) return resign(); if (busy || !G || G.over) return; const u = G.back.pop(); if (!u) return; const o = JSON.parse(u); token++; G.s = full(o.s); G.n = null; G.caps = o.caps; G.last = o.last; G.aimAt = -1; begin(); relight(); save(); }
+function home() { if (!leaveRoom()) return; token++; busy = false; G = null; beating(false); $('end').hidden = true; lamps.forEach(l => l.set(-1)); S.dim(1); marksNow(); Scene.setPosition(OPEN, { w: '', b: '' }); S.fog(null); S.lightset(...COOL); S.dim(.30); stir(); Scene.menu(true); Scene.view('w'); lamps[0].set(27, true, false); offerBack(); paint(); save(); }
 const OPEN = {}; g.start().b.forEach((p, q) => { if (p) OPEN[nm(q)] = col(g.S(p)) + KIND[g.T(p)]; });
 const pack = () => G && !G.lesson && !G.over && !G.net ? { ...G, s: plain(G.s), n: G.n && plain(G.n), back: G.back.slice(-10), seen: [[], []] } : null;
 const save = () => { if (G?.net) return; try { const p = pack(); p ? localStorage.setItem('gaze', JSON.stringify(p)) : localStorage.removeItem('gaze'); } catch {} };
-function resume(p) { try { token++; busy = false; G = { ...p, s: full(p.s), n: p.n && full(p.n) }; if (G.n && !G.pal && G.n.t !== G.me) G.n = null; begin(); G.s.lamp.forEach((i, w) => { if (i >= 0 && !(G.n && w === G.n.t)) lamps[w].set(i, true); }); if (!G.n) next(); return true; } catch (e) { console.warn(e); return false; } }
+function resume(p) { try { token++; busy = false; G = { ...p, s: full(p.s), n: p.n && full(p.n) }; if (G.n && !G.pal && G.n.t !== G.me) G.n = null; begin(); relight(); if (!G.n) next(); return true; } catch (e) { console.warn(e); return false; } }
 $('mLit').onclick = () => play({ mode: 'lit' }); $('mDark').onclick = () => play({ mode: 'dark' }); $('mPal').onclick = () => play({ mode: 'lit', pal: true }); $('mLearn').onclick = () => lesson(0); $('undo').onclick = undo; $('quit').onclick = $('home').onclick = home;
 $('again').onclick = () => G.net ? askAgain() : again(); $('look').onclick = () => { $('end').hidden = true; paint(); };
 const again = () => play({ mode: G.mode, pal: G.pal, lv: G.lv, me: G.pal ? 0 : 1 - G.me });
 $('snd').onclick = () => { Snd.toggle(); $('snd').textContent = Snd.on ? '声音开' : '声音关'; }; $('snd').textContent = Snd.on ? '声音开' : '声音关'; addEventListener('resize', layout);
-S.steppers.push((dt, real) => { for (const l of lamps) l.step(real); });
+S.steppers.push((dt, real) => { for (const l of lamps) l.step(real); drift(real); });
 
 const start = data => { Scene.fx = false; Scene.cinema = false; let p = data?.G; if (!p) try { p = JSON.parse(localStorage.getItem('gaze')); } catch {} home(); if (!rooms() && p) resume(p); document.body.classList.add('ready'); self.READY = true; };
 self.GAME = { get R() { return R; }, get room() { return room; }, get net() { return net; }, put, mine, plan, get G() { return G; }, g, get busy() { return busy; }, tap, point, confirm, go, legal, lamps, think, play, lesson, idx, nm };

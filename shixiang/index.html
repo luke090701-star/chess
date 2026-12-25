@@ -76,10 +76,10 @@ fieldset{border:0;margin:0;padding:0}legend{padding:0;font-size:14px;color:var(-
 <div id="note" role="status"></div>
 <script>
 {
-  const F = ['vendor.js', 'geo.js', 'tex-board.js', 'sound.js', 'scene.js', 'life.js', 'rules.js', 'qr.js', 'net.js', 'play.js'], bar = document.getElementById('prog'), box = document.querySelector('#load div'); let n = 0, bad = false;
+  const F = ['vendor.js', 'geo.js', 'tex-board.js', 'sound.js', 'scene.js', 'light.js', 'life.js', 'rules.js', 'qr.js', 'net.js', 'play.js'], bar = document.getElementById('prog'), box = document.querySelector('#load div'); let n = 0, bad = false;
   const fail = t => { if (!bad) { bad = true; box.outerHTML = '<p>' + t + '</p>'; } };
   const slow = setTimeout(() => { if (!bad && !self.READY) box.insertAdjacentHTML('afterend', '<p>第一次打开要多等一会儿</p>'); }, 3500);
-  const add = f => { const s = document.createElement('script'); s.async = false; s.src = f + '?v=5e7c16c1'; s.onload = () => { bar.style.width = 4 + ++n / F.length * 96 + '%'; }; s.onerror = () => { fail('网络断了一下，游戏没有下载完整。<br><button onclick="location.reload()" style="margin-top:16px">重新载入</button>'); }; document.body.append(s); };
+  const add = f => { const s = document.createElement('script'); s.async = false; s.src = f + '?v=42e59bb1'; s.onload = () => { bar.style.width = 4 + ++n / F.length * 96 + '%'; }; s.onerror = () => { fail('网络断了一下，游戏没有下载完整。<br><button onclick="location.reload()" style="margin-top:16px">重新载入</button>'); }; document.body.append(s); };
   try { if (!document.createElement('canvas').getContext('webgl2')) throw 0; F.forEach(f => add(f)); } catch { clearTimeout(slow); fail('这个浏览器显示不了 3D 棋盘。请换 Safari 或 Chrome 打开。'); }
 }
 </script>
