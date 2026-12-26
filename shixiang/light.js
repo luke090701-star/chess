@@ -121,32 +121,10 @@ class Lamp {
     this.busy = this.k > 0 && (this.kick > 0 || Math.abs(this.o - this.oT) > .01 || Math.abs(this.k - this.to) > .01 || this.v.lengthSq() > 1e-4 || this.sw.lengthSq() + this.sv.lengthSq() * .05 > 2e-4);
   }
 }
-/* ---------- 眼睛 ----------
-   没被照住的石像，眼睛是亮的；灯一照上去就灭，变回石头。藏进黑暗里的，眼睛会晚一点才隐去 */
-const EN = 32, eg = new T.BufferGeometry(), eP = new Float32Array(EN * 3), eA = new Float32Array(EN); eg.setAttribute('position', new T.BufferAttribute(eP, 3).setUsage(T.DynamicDrawUsage)); eg.setAttribute('a', new T.BufferAttribute(eA, 1).setUsage(T.DynamicDrawUsage));
-const em = new T.ShaderMaterial({ uniforms: { mir: S.mir, H: S.half, col: { value: new T.Color(1, .60, .20) } }, transparent: true, depthWrite: false, toneMapped: false, blending: T.AdditiveBlending,
-  vertexShader: 'attribute float a; uniform float mir,H; varying float v; void main(){ v=a; vec4 m=modelViewMatrix*vec4(position,1.); m.xyz-=normalize(m.xyz)*.045; gl_Position=projectionMatrix*m; gl_PointSize=a<.01||mir>.5?0.:max(2.8,.105*projectionMatrix[1][1]*H/-m.z); if(a<.01||mir>.5) gl_Position=vec4(2.,2.,2.,1.); }',
-  fragmentShader: 'uniform vec3 col; varying float v; void main(){ vec2 p=gl_PointCoord*2.-1.; float r=dot(p,p); if(r>1.) discard; float g=exp(-r*20.)*4.2+exp(-r*4.5)*.34*(1.-r); gl_FragColor=vec4(mix(col,vec3(1.,.93,.78),exp(-r*26.))*g*v,1.); }' });
-const eyeP = new T.Points(eg, em); eyeP.frustumCulled = false; eyeP.renderOrder = 7; layer.add(eyeP);
-const EO = { n: [.044, .030, .055], r: [.017, .022, .052] }, f1 = new V3(), f2 = new V3(), qh = new T.Quaternion();
-let eyes = [], eyeBusy = 0;                             // 每尊石像一条：{ p, to, k, a: 左右两点 }
-function setEyes(L) {                                  // L：[石像, 多亮]…
-  const m = new Map(L); for (const e of eyes) { e.to = m.get(e.p) ?? 0; m.delete(e.p); } for (const [p, to] of m) if (to) eyes.push({ p, to, k: 0, b: 1 + Math.random() * 5, a: [new V3(), new V3()], f: 0 }); eyes = eyes.filter(e => e.k > .01 || e.to); S.wake(.4);
-}
-function stepEyes(dt) {
-  eyeBusy = 0; let n = 0; for (const e of eyes) {
-    const p = e.p, r = p.rig, id = r.B.id, vis = p.g.visible && !!p.g.parent, to = vis ? e.to : 0; e.k += (to - e.k) * (1 - Math.exp(-dt * (to > e.k ? 5 : vis ? 16 : 1.7))); if (Math.abs(to - e.k) > .01) eyeBusy = 1; if ((e.b -= dt) < -.13) e.b = 2.5 + Math.random() * 6;   // 偶尔眨一下
-    if (vis) { qh.copy(r.q[id.head]).multiply(r.B.hr); f1.set(0, 0, 1).applyQuaternion(qh).transformDirection(p.body.matrixWorld); f2.copy(S.cam.position).sub(p.g.position).normalize(); const d = f1.dot(f2);
-      for (let i = 0; i < 2; i++) { const A = e.a[i], j = id[i ? 'eyeR' : 'eyeL']; if (j !== undefined) A.copy(r.H[j]); else { const o = EO[p.type]; A.set(i ? -o[0] : o[0], o[1], o[2]).applyQuaternion(qh).add(r.H[id.head]); } A.applyMatrix4(p.body.matrixWorld); } e.f = clamp((d + .4) / .5); }
-    const a = e.k * e.f * (e.b < 0 ? .1 : 1); if (a < .01) continue; for (let i = 0; i < 2 && n < EN; i++, n++) { const A = e.a[i]; eP[n * 3] = A.x; eP[n * 3 + 1] = A.y; eP[n * 3 + 2] = A.z; eA[n] = a; }
-  }
-  eg.setDrawRange(0, n); eyeP.visible = n > 0; if (n) { eg.attributes.position.needsUpdate = true; eg.attributes.a.needsUpdate = true; } eyes = eyes.filter(e => e.k > .01 || e.to);
-}
-
 const V = new V3(), W = new V3(), lamps = [new Lamp(0), new Lamp(1)];
-S.steppers.push((dt, real) => { U.uLt.value += real; U.uLf.value = (U.uLf.value + 1) % 64; U.uLq.value = S.q; for (const l of lamps) l.step(Math.min(real, .05)); stepEyes(real); if (lamps[0].busy || lamps[1].busy || eyeBusy) S.wake(.1); if (lamps[0].busy || lamps[1].busy) seen(); self.LIGHT.onMove?.(); });
+S.steppers.push((dt, real) => { U.uLt.value += real; U.uLf.value = (U.uLf.value + 1) % 64; U.uLq.value = S.q; for (const l of lamps) l.step(Math.min(real, .05)); if (lamps[0].busy || lamps[1].busy) S.wake(.1); if (lamps[0].busy || lamps[1].busy) seen(); self.LIGHT.onMove?.(); });
 let last = 0; const seen = () => { last = performance.now(); }; for (const e of ['pointermove', 'pointerdown', 'keydown']) addEventListener(e, seen, { passive: true });
 S.alive = () => !reduced && S.q > 0 && lamps.some(l => l.k > .02) && performance.now() - last < 45000;   // 灯亮着时火光一直在轻轻跳；人走开一阵就停下来省电
 S.casts = () => lamps.some(l => l.k > 0 && l.L.shadow.needsUpdate);
-self.LIGHT = { lamps, view, COL, U, layer, setEyes, onMove: null };
+self.LIGHT = { lamps, view, COL, U, layer, WINDOW, onMove: null };
 })();

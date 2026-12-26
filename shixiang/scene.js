@@ -77,18 +77,82 @@ for (const k in GEO) {
 const HT = { p: 1.02, r: 1.15, b: 1.63, q: 1.72, k: 1.8, n: 1.42 };
 /* 石纹用的三维噪声：32³ 四路，三线性取样，比在着色器里现算便宜得多 */
 const NOI = (() => { const n = 32, d = new Uint8Array(n ** 3 * 4); let s = 20231; for (let i = 0; i < d.length; i++) { s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff; d[i] = s >> 16 & 255; } const t = new T.Data3DTexture(d, n, n, n); t.format = T.RGBAFormat; t.minFilter = t.magFilter = T.LinearFilter; t.wrapS = t.wrapT = t.wrapR = T.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t; })();
+/* 石化用的裂纹场：64³ 的泰森多边形，四路是「离裂缝多远、这一块的随机数、这一条缝的随机数、第二个随机数」。四格一循环，前后左右都接得上 */
+const VOR = (() => {
+  const n = 64, G = 4, d = new Uint8Array(n ** 3 * 4), h = (i, k) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); }, P = new Float32Array(G ** 3 * 3); for (let i = 0; i < G ** 3; i++) for (let k = 0; k < 3; k++) P[i * 3 + k] = .12 + .76 * h(i + 3, k + 1);
+  const N = new Int32Array(27), X = new Float32Array(27), Y = new Float32Array(27), Z = new Float32Array(27);
+  for (let cz = 0; cz < G; cz++) for (let cy = 0; cy < G; cy++) for (let cx = 0; cx < G; cx++) {
+    let m = 0; for (let k = -1; k < 2; k++) for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++, m++) { const a = ((cz + k + G) % G * G + (cy + j + G) % G) * G + (cx + i + G) % G; N[m] = a; X[m] = i + P[a * 3]; Y[m] = j + P[a * 3 + 1]; Z[m] = k + P[a * 3 + 2]; }
+    for (let k = 0; k < 16; k++) for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) {
+      const x = (i + .5) / 16, y = (j + .5) / 16, z = (k + .5) / 16; let b = 9, bi = 0; for (let a = 0; a < 27; a++) { const u = X[a] - x, v = Y[a] - y, w = Z[a] - z, D = u * u + v * v + w * w; if (D < b) { b = D; bi = a; } }
+      let e = 9, ei = 0; for (let a = 0; a < 27; a++) { if (a === bi) continue; const u = X[a] - X[bi], v = Y[a] - Y[bi], w = Z[a] - Z[bi], L = Math.sqrt(u * u + v * v + w * w), D = (((X[a] + X[bi]) / 2 - x) * u + ((Y[a] + Y[bi]) / 2 - y) * v + ((Z[a] + Z[bi]) / 2 - z) * w) / L; if (D < e) { e = D; ei = a; } }
+      const o = (((cz * 16 + k) * n + cy * 16 + j) * n + cx * 16 + i) * 4, A = N[bi], B = N[ei]; d[o] = Math.min(255, e * 2 * 255); d[o + 1] = 255 * h(A, 7); d[o + 2] = 255 * h(Math.min(A, B) * 71 + Math.max(A, B), 9); d[o + 3] = 255 * h(A, 5);
+    }
+  }
+  const t = new T.Data3DTexture(d, n, n, n); t.format = T.RGBAFormat; t.minFilter = t.magFilter = T.LinearFilter; t.wrapS = t.wrapT = t.wrapR = T.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t;
+})();
+const CRUST = { value: new T.Vector4(-9, 0, 0, 0) }, CRUSTS = { w: { value: new T.Vector4(-9, 0, 0, 0) }, b: { value: new T.Vector4(-9, 0, 0, 0) } };   // 碎片和石屑没有骨架，石化的程度由这里给
 const vec4 = (r, g, b, a) => new T.Vector4(r, g, b, a), PAL = {      // 皮、金、铁、布甲、布乙、石、锁甲、木、须发、袍（红绿蓝、粗糙）
   w: [vec4(.86, .76, .62, .34), vec4(1.28, .80, .34, .24), vec4(.80, .70, .565, .27), vec4(.84, .74, .60, .36), vec4(.72, .625, .50, .36), vec4(.66, .565, .445, .32), vec4(.70, .61, .485, .42), vec4(.76, .66, .53, .55), vec4(.84, .745, .61, .40), vec4(.82, .72, .58, .36)],
   b: [vec4(.030, .028, .027, .22), vec4(1, .565, .155, .24), vec4(.022, .021, .021, .16), vec4(.026, .025, .024, .28), vec4(.018, .017, .017, .26), vec4(.016, .015, .015, .22), vec4(.02, .02, .02, .3), vec4(.03, .03, .03, .4), vec4(.018, .017, .017, .22), vec4(.026, .025, .024, .28)],
 };
-function stoneMat(c, kind = '') {                       // kind：'' 棋子，'shard' 碎壳（带原位坐标），'crumb' 碎石
+/* ---------- 石化 ----------
+   光照到的石像由活转死：抛光的石皮结出一层粗石壳。vS：x 石壳爬到多高（物体坐标），y 剥落了多少，z 有几道金缮，w 金缝还有多烫；vSd 每尊不同的种子。
+   壳上有大小两级裂缝、凿痕、麻点、云母、雨痕、积灰、地衣；描金掉得只剩零星几片。裂缝总跑在石壳前头。 */
+const CRUSTGL = (B, kind) => `
+{ float px=fwidth(vLp.x)+fwidth(vLp.y)+fwidth(vLp.z), yy=vLp.y;
+  if(vS.x>yy-.46||vS.z>.5){
+    vec3 q=vLp+vSd*vec3(3.7,6.1,8.3); vec4 a=n4(vLp*7.3+vSd*9.); vec3 wp=q+(a.xyz-.5)*.085; vec4 V=texture(uVo,wp*.92); float d=V.x*.136; { float dl=.5*(length(dFdx(vLp))+length(dFdy(vLp))); d/=clamp(length(vec2(dFdx(V.x),dFdy(V.x)))*.136/max(dl,1e-6)*1.2,.22,1.); }                      // d：离大裂缝多远
+    float f=yy+(a.x-.5)*.17+(V.y-.5)*.09-vS.x; vec4 b=n4(q*31.); float chip=(b.x-.5)*.035;
+    // 三道长缝：石化时是裂口，挣脱之后用金补上，金线和裂口是同一条
+    vec4 k0=n4(q*2.15+30.+(a.xyz-.5)*.20+(b.xyz-.5)*.035), k1=n4(q*1.25+60.); vec3 kd; { float dl=.5*(length(dFdx(vLp))+length(dFdy(vLp))); vec3 kx=dFdx(k0.xyz), ky=dFdy(k0.xyz); kd=abs(k0.xyz-.5)/max(sqrt(kx*kx+ky*ky)/max(dl,1e-6),.7); }
+    vec3 kw=(.0026+.0046*b.x)*smoothstep(.55,.68,k1.xyz)*smoothstep(.10,.18,yy), kl=(1.-smoothstep(kw*.55,kw+px*.40,kd))*step(.0004,kw)*clamp(kw*4./(px*.5+kw),0.,1.);
+    vec4 V2=texture(uVo,wp*3.1+.37); float d2=V2.x*.040, far=clamp(1.-px*26.,0.,1.);
+    pS=smoothstep(.006+px,-.006-px,f+chip*.6); if(vS.y>.001) pS*=smoothstep(-.02,.02,V.w*.62+V2.y*.38+chip*2.-vS.y*1.08+.03);
+    float w1=mix(.0012,.0085,V.z*V.z)*(.55+.9*a.w), c1=1.-smoothstep(w1*.35,w1+px*.55,d), wide=1.-smoothstep(0.,w1*5.+px,d); { vec3 o=kl*step(vec3(-.5,.5,1.5),vec3(vS.z)); c1=max(c1,max(o.x,max(o.y,o.z))); }
+    float c2=(1.-smoothstep(.0006,.0022+px*.5,d2))*smoothstep(.52,.66,a.z+.22*(V.y-.5))*far;
+    // 石壳还没到，细缝先窜上来
+    float run=smoothstep(.40,0.,f+(V.z-.5)*.34)*step(yy-.46,vS.x)*(1.-pS)*step(.001,1.-vS.y); if(run>0.&&vS.y<.001) diffuseColor.rgb*=1.-.88*run*max(c1,(1.-smoothstep(.0005,.0018+px*.4,d2))*.7*smoothstep(.5,.9,run));
+    if(pS>.001){
+      vec4 c=n4(q*104.), g=n4(vec3(vLp.x*23.,vLp.y*1.7,vLp.z*23.)+vSd*5.), e=n4(q*2.6+20.); float up=clamp(vUp,-1.,1.);
+      vec3 S=${B ? 'mix(vec3(.042,.045,.050),vec3(.078,.078,.077),e.x)' : 'mix(vec3(.185,.178,.168),vec3(.315,.295,.258),e.x)'};
+      S*=.80+.42*a.y; S*=mix(1.,.72+.56*b.y,.9); S*=mix(1.,.70+.60*c.x,far);                                       // 云状、颗粒、细砂三级深浅
+      S=mix(S,S*${B ? 'vec3(1.9,1.8,1.65)' : 'vec3(1.32,1.31,1.27)'},smoothstep(.68,.80,c.y)*far*.8); S*=1.-.40*smoothstep(.74,.86,c.z)*far;                 // 长石的亮点、角闪石的暗点
+      float pit=smoothstep(.74,.84,b.z)*smoothstep(.45,.65,a.x)*clamp(1.-px*14.,0.,1.); S*=1.-.38*pit;                                    // 风化的麻点
+      S*=1.-.34*smoothstep(.52,.78,g.x)*(1.-smoothstep(.35,.8,up));                                                  // 雨水顺着往下淌的暗痕
+      S=mix(S,${B ? 'vec3(.112,.110,.105)' : 'vec3(.40,.385,.35)'},smoothstep(.45,.95,up)*(.35+.4*b.w)*smoothstep(.35,.8,gAo));                               // 朝上的面积着石粉
+      vec4 L=texture(uVo,q*2.05+.7); float li=smoothstep(.60,.70,e.y+.10*(b.y-.5))*smoothstep(.05,.40,L.x)*step(.45,L.y); li*=.75-.45*smoothstep(.25,.5,L.x)*(1.-smoothstep(.5,.75,L.x)); S=mix(S,${B ? 'vec3(.105,.108,.072)' : 'vec3(.40,.40,.27)'}*(.75+.5*c.w),li*.62);   // 地衣，一圈一圈
+      S*=mix(1.,.50+.62*smoothstep(.15,.95,gAo),.9);
+      float cell=step(.5,V.y)*2.-1., ch=sin(dot(vLp,normalize(vec3(.55*cell,1.,.35-V.w*.7)))*430.+b.x*3.2)*smoothstep(.40,.62,a.w)*clamp(1.-px*120.,0.,1.);     // 凿痕：每一块石头方向不同
+      S*=1.+.10*ch; S*=1.-.40*wide*(1.-c1); S+=S*.55*smoothstep(w1*3.4+px,w1*1.4,d)*smoothstep(.45,.8,b.w);                                  // 缝口发暗，边上磕掉一点露出新茬
+      S*=(1.-.90*c1)*(1.-.78*c2);
+      float leaf=mI==1?smoothstep(.555,.60,a.w*.55+b.z*.30+(1.-gAo)*.34)*(1.-c1):0.; pM=leaf; pR=mix(.93-.08*c.x,.46,leaf); S=mix(S,vec3(.62,.38,.15)*(.55+.6*b.x),leaf);          // 描金剥落，只在凹处剩几片
+      pSp=smoothstep(.875,.92,c.w)*(1.-leaf)*far*step(.02,1.-c1); pR=mix(pR,.16,pSp); S=mix(S,${B ? 'vec3(.19,.185,.17)' : 'vec3(.60,.58,.55)'},pSp*.6); pN=(c.xyz-.5)*pSp*2.6;       // 云母，灯一晃就闪
+      float lip=exp(-pow((f+.012)/.022,2.)); S=mix(S,S*1.5+${B ? '.035' : '.10'},lip*.7);                                    // 石壳的边沿最新，颜色最浅
+      // 凹凸：写成高度往哪边升（物体坐标），不用屏幕差分，近看才不会有小方块
+      float near=clamp(1.-px*10.,0.,1.); pG=(a.xyz-.5)*.30+(b.xyz-.5)*(1.05-.5*leaf)*near+(c.xyz-.5)*.80*far; pG+=normalize(vec3(.55*cell,1.,.35-V.w*.7))*cos(dot(vLp,normalize(vec3(.55*cell,1.,.35-V.w*.7)))*430.+b.x*3.2)*.42*smoothstep(.40,.62,a.w)*clamp(1.-px*120.,0.,1.);
+      if(d<w1*3.+.004){ vec3 u=wp*.92; const float h=.011; vec3 gd=vec3(texture(uVo,u+vec3(h,0.,0.)).x-texture(uVo,u-vec3(h,0.,0.)).x,texture(uVo,u+vec3(0.,h,0.)).x-texture(uVo,u-vec3(0.,h,0.)).x,texture(uVo,u+vec3(0.,0.,h)).x-texture(uVo,u-vec3(0.,0.,h)).x); pG+=normalize(gd+1e-5)*1.5*smoothstep(0.,w1*.6,d)*(1.-smoothstep(w1*1.1,w1*2.6+.003,d))*clamp(1.15-px*30.,0.,1.); }
+      pG.y-=2.2*exp(-pow((f+.004)/.016,2.));
+      diffuseColor.rgb=mix(diffuseColor.rgb,S,pS); }
+    // 挣脱之后，裂过的地方用金补上
+    if(vS.z>.5&&pS<.999){ vec3 o=kl*step(vec3(.5,1.5,2.5),vec3(vS.z)); float s=max(o.x,max(o.y,o.z))*(1.-pS); if(s>.40){ mI=1; mP=uPal[1]; diffuseColor.rgb=mP.rgb*(.62+.45*b.y); } else diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.17,.06),s); pHot=s*vS.w*(.55+.5*b.x); }
+  } }`;
+const CRUSTNM = `
+if(pS>.001){ vec3 sX=dFdx(-vViewPosition),sY=dFdy(-vViewPosition),R1=cross(sY,normal),R2=cross(normal,sX); float dt=dot(sX,R1); vec3 nn=abs(dt)*normal-sign(dt)*pS*(dot(pG,dFdx(vLp))*R1+dot(pG,dFdy(vLp))*R2); if(dot(nn,nn)>1e-24) normal=normalize(nn); if(pSp>.001) normal=normalize(normal+pN); }`;
+
+function stoneMat(c, kind = '', crust = kind === 'shard' ? CRUSTS[c] : CRUST) {                       // kind：'' 棋子，'shard' 碎壳（带原位坐标），'crumb' 碎石。crust：石化的程度
   const B = c === 'b', m = new T.MeshPhysicalMaterial({ color: 0xffffff, roughness: 1, metalness: 1, clearcoat: B ? .55 : .30, clearcoatRoughness: B ? .10 : .16, side: T.DoubleSide }); m.forceSinglePass = true;
   m.customProgramCacheKey = () => 'stone' + c + kind;
-  m.onBeforeCompile = s => { self.SX.lampU?.(s); s.uniforms.uN3 = { value: NOI }; s.uniforms.uPal = { value: PAL[c] };
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${kind === 'crumb' ? '' : 'attribute vec3 a0; attribute vec2 uv0;'} ${kind === 'shard' ? 'attribute vec3 op;' : ''} varying vec3 vA,vLp; varying vec2 vU0; varying float vUp;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${kind === 'crumb' ? 'vA=vec3(5.,0.,1.); vU0=vec2(0.); vLp=position*.06+float(gl_InstanceID)*.37;' : `vA=vec3(a0.x,a0.y,a0.z/255.); vU0=uv0/8000.; vLp=${kind === 'shard' ? 'op' : 'position'};`} vUp=${kind === 'crumb' ? '0.' : 'normal.y'};`);
+  m.onBeforeCompile = s => { self.SX.lampU?.(s); s.uniforms.uN3 = { value: NOI }; s.uniforms.uPal = { value: PAL[c] }; s.uniforms.uVo = { value: VOR }; s.uniforms.uCr = crust;
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${kind === 'crumb' ? '' : 'attribute vec3 a0; attribute vec2 uv0;'} ${kind === 'shard' ? 'attribute vec3 op;' : ''} varying vec3 vA,vLp; varying vec2 vU0; varying float vUp; varying vec4 vS; varying float vSd; uniform vec4 uCr;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${kind === 'crumb' ? 'vA=vec3(5.,0.,1.); vU0=vec2(0.); vLp=position*.06+float(gl_InstanceID)*.37;' : `vA=vec3(a0.x,a0.y,a0.z/255.); vU0=uv0/8000.; vLp=${kind === 'shard' ? 'op' : 'position'};`} vUp=${kind === 'crumb' ? '0.' : 'normal.y'};
+${kind ? 'vS=vec4(uCr.xyz,0.); vSd=uCr.w;' : `#ifdef USE_SKINNING
+ vS=vec4(texelFetch(boneTexture,ivec2(0,0),0).w,texelFetch(boneTexture,ivec2(1,0),0).w,texelFetch(boneTexture,ivec2(2,0),0).w,texelFetch(boneTexture,ivec2(4,0),0).w); vSd=texelFetch(boneTexture,ivec2(5,0),0).w;
+#else
+ vS=vec4(-9.,0.,0.,0.); vSd=0.;
+#endif`}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vA,vLp; varying vec2 vU0; varying float vUp; uniform vec4 uPal[10]; uniform highp sampler3D uN3; int mI; vec4 mP; float gAo,gFl;
+varying vec3 vA,vLp; varying vec2 vU0; varying float vUp; varying vec4 vS; varying float vSd; uniform highp sampler3D uVo; float pS=0.,pR=.9,pM=0.,pHot=0.,pSp=0.; vec3 pN=vec3(0.),pG=vec3(0.); uniform vec4 uPal[10]; uniform highp sampler3D uN3; int mI; vec4 mP; float gAo,gFl;
 vec4 n4(vec3 p){ vec3 f=fract(p); return texture(uN3,(floor(p)+f*f*(3.-2.*f)+.5)/32.); }
 #define rdg(x) (1.-abs(2.*(x)-1.))`)
       .replace('#include <map_fragment>', `
@@ -107,16 +171,19 @@ vec4 n4(vec3 p){ vec3 f=fract(p); return texture(uN3,(floor(p)+f*f*(3.-2.*f)+.5)
   if(vA.y>230.){} else if(mI!=1){ vec3 q=vLp*${B ? '2.1' : '1.7'}+3.7; vec4 w4=n4(q)+.45*n4(q*2.3+5.); vec3 wv=w4.xyz; float wd=fwidth(vLp.x)+fwidth(vLp.y)+fwidth(vLp.z); vec4 mk=n4(q*1.4+50.); float a=rdg(n4(q*.85+wv*1.55).x),b=rdg(n4(q*2.2+wv*2.6+9.).y),v1=smoothstep(.945-wd*3.,1.,a)*smoothstep(.35,.62,mk.x),v2=smoothstep(.955-wd*5.,1.,b)*.6*smoothstep(.45,.70,mk.y),cl=.6*mk.z+.4*n4(q*2.7+wv*.6).w;
     ${B ? 'diffuseColor.rgb*=.80+.45*cl; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.150,.120,.088),clamp(v1*.80+v2*.5,0.,1.));' : 'diffuseColor.rgb*=mix(.90,1.07,cl); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.60,.585,.58),clamp(v1*.75+v2*.55,0.,1.));'}
     float k=smoothstep(.22,1.,ao); if(mI==8) k=.62+.38*smoothstep(.10,.75,ao); if(mI==0) k=.42+.58*smoothstep(.12,.80,ao); diffuseColor.rgb*=mix(${B ? 'vec3(.12)' : 'vec3(.235,.185,.140)'},vec3(1.),k); }
-  else diffuseColor.rgb*=mix(.30,1.,smoothstep(.25,.9,ao)); }`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(mP.w+(mI==1?(n4(vLp*22.).x-.5)*.14:(1.-gAo)*.25)+gFl*.30,.08,1.);')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=mI==1?1.:0.;')
+  else diffuseColor.rgb*=mix(.30,1.,smoothstep(.25,.9,ao)); }
+${CRUSTGL(B, kind)}`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(clamp(mP.w+(mI==1?(n4(vLp*22.).x-.5)*.14:(1.-gAo)*.25)+gFl*.30,.08,1.),pR,pS);')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=mix(mI==1?1.:0.,pM,pS);')
       .replace('#include <normal_fragment_maps>', kind ? `#include <normal_fragment_maps>
-bool brk=mI==5&&vA.y<1.&&abs(vU0.x)+abs(vU0.y)<1e-4; if(brk){ vec4 a=n4(vLp*24.+1.),b=n4(vLp*66.+4.),c=n4(vLp*170.); normal=normalize(normal+(viewMatrix*vec4((a.xyz-.5)*1.7+(b.xyz-.5)*1.15+(c.xyz-.5)*.6,0.)).xyz*.60); diffuseColor.rgb*=.58+.55*a.w+.35*b.w; roughnessFactor=.86; }` : '#include <normal_fragment_maps>')
-      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${kind ? 'if(brk) material.clearcoat=0.; else ' : ''}if(mI==1||mI==8) material.clearcoat=0.; else material.clearcoat*=smoothstep(.2,.7,gAo)*(1.-gFl);`)
+bool brk=mI==5&&vA.y<1.&&abs(vU0.x)+abs(vU0.y)<1e-4; if(brk){ vec4 a=n4(vLp*24.+1.),b=n4(vLp*66.+4.),c=n4(vLp*170.); normal=normalize(normal+(viewMatrix*vec4((a.xyz-.5)*1.7+(b.xyz-.5)*1.15+(c.xyz-.5)*.6,0.)).xyz*.60); diffuseColor.rgb*=.58+.55*a.w+.35*b.w; roughnessFactor=.86; }` : `#include <normal_fragment_maps>
+${CRUSTNM}`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(1.,.50,.13)*pHot;')
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${kind ? 'if(brk) material.clearcoat=0.; else ' : ''}if(mI==1||mI==8) material.clearcoat=0.; else material.clearcoat*=smoothstep(.2,.7,gAo)*(1.-gFl); material.clearcoat*=1.-pS;`)
       .replace('#include <aomap_fragment>', `{ float so=mix(.22,1.,smoothstep(.10,.85,gAo))*(1.-.72*gFl); reflectedLight.indirectSpecular*=so*(mI==1?1.5:${B ? '1.7' : '.95'}); reflectedLight.indirectDiffuse*=.55+.45*gAo; clearcoatSpecularIndirect*=so; }`); };
   return m;
 }
-const MAT = { w: stoneMat('w'), b: stoneMat('b') }, SHM = { w: stoneMat('w', 'shard'), b: stoneMat('b', 'shard') }, CRM = { w: stoneMat('w', 'crumb'), b: stoneMat('b', 'crumb') };
+const MAT = { w: stoneMat('w'), b: stoneMat('b') }, SHM = { w: stoneMat('w', 'shard'), b: stoneMat('b', 'shard') }, CRM = { w: stoneMat('w', 'crumb'), b: stoneMat('b', 'crumb'), W: stoneMat('w', 'crumb', { value: new T.Vector4(99, 0, 0, 0) }), B: stoneMat('b', 'crumb', { value: new T.Vector4(99, 0, 0, 0) }) };
 /* 骨架：静止姿态就是摆好的“签名姿势”。动作只写“比静止多出来的量”：
    x 每根骨头的转动（轴 × 弧度，左右、上下、前后都按棋子自己算；脸上的骨头按头的朝向算），t 位移，h 两只手的位移（手臂自己解），fr 松手的程度。
    王按着剑、象扶着杖、兵拄着枪，手原本是钉住的：上身怎么动，手都不离开兵器，除非 fr 把它松开 */
@@ -130,7 +197,7 @@ class Rig {
     this.tex = new T.DataTexture(M, s, s, T.RGBAFormat, T.FloatType); this.tex.needsUpdate = true; this.ver = 0; this.sk = { boneMatrices: M, boneTexture: this.tex, bones: [], update() {}, computeBoneTexture() {}, uuid: type };
   }
   rest() { this.x.fill(0); this.t.fill(0); this.h[0].set(0, 0, 0); this.h[1].set(0, 0, 0); this.fr[0] = this.fr[1] = 0; return this; }
-  put() {
+  put(quiet) {
     const { n, x, t, q, H, M, hd, B: { J, P, hr } } = this;
     for (let i = 0; i < n; i++) {
       const p = P[i], o = i * 3, f = p === hd && p > 0; V9.set(x[o], x[o + 1], x[o + 2]); if (f) V9.applyQuaternion(hr); rotV(Q9, V9.x, V9.y, V9.z); if (p < 0) { q[i].copy(Q9); H[i].copy(J[i]); continue; }
@@ -143,7 +210,7 @@ class Rig {
       const m = V9.copy(H[w]).sub(H[l]).applyQuaternion(A1).applyQuaternion(A2).clone(); q[u].premultiply(A1); H[l].copy(S).add(E1); q[l].premultiply(A1).premultiply(A2); H[w].copy(H[l]).add(m); q[w].premultiply(A1).premultiply(A2); H[h].copy(H[l]).add(f1.applyQuaternion(A2)); const fo = Math.min(1, this.fr[k]); if (fo > .001) oh.slerp(q[h].premultiply(A1).premultiply(A2), fo); q[h].copy(oh);
     }
     for (let i = 0; i < n; i++) { const Q = q[i], x = Q.x, y = Q.y, z = Q.z, w = Q.w, o = i * 16, j = J[i], h = H[i], a = 1 - 2 * (y * y + z * z), b = 2 * (x * y + w * z), c = 2 * (x * z - w * y), d = 2 * (x * y - w * z), e = 1 - 2 * (x * x + z * z), f = 2 * (y * z + w * x), g = 2 * (x * z + w * y), k = 2 * (y * z - w * x), m = 1 - 2 * (x * x + y * y); M[o] = a; M[o + 1] = b; M[o + 2] = c; M[o + 4] = d; M[o + 5] = e; M[o + 6] = f; M[o + 8] = g; M[o + 9] = k; M[o + 10] = m; M[o + 12] = h.x - a * j.x - d * j.y - g * j.z; M[o + 13] = h.y - b * j.x - e * j.y - k * j.z; M[o + 14] = h.z - c * j.x - f * j.y - m * j.z; }
-    this.tex.needsUpdate = true; this.ver++; return this;
+    this.tex.needsUpdate = true; if (!quiet) this.ver++; return this;
   }
 }
 const BS = new T.Sphere(new V3(0, .9, 0), 1.3), BB = new T.Box3(new V3(-1, 0, -1), new V3(1, 2.2, 1));
@@ -387,7 +454,7 @@ function bank(type, color) {
 }
 /* 实心石块和碎屑共用一种不规则多面体，靠大小和三轴比例区分 */
 const chunkG = (() => { const g = new T.IcosahedronGeometry(1, 0), p = g.attributes.position, u = g.attributes.uv, m = new Map(); for (let i = 0; i < p.count; i++) { const k = [0, 1, 2].map(c => Math.round(p.getComponent(i, c) * 50)).join(), s = m.get(k) ?? (m.set(k, .72 + .28 * nh(m.size * 3 + 5)), m.get(k)); p.setXYZ(i, p.getX(i) * s, p.getY(i) * s * .86, p.getZ(i) * s); u.setXY(i, .5, .5); } g.computeVertexNormals(); return g; })(), chunkP = support(chunkG.attributes.position.array, 6);
-const CMAX = 460, crumbs = {}; for (const [k, m, n] of [['w', () => CRM.w, CMAX], ['b', () => CRM.b, CMAX], ['g', () => goldSh, 170]]) crumbs[k] = { mk: m, n, live: 0, u: 0, mesh: null };
+const CMAX = 460, crumbs = {}; for (const [k, m, n] of [['w', () => CRM.w, CMAX], ['b', () => CRM.b, CMAX], ['W', () => CRM.W, CMAX], ['B', () => CRM.B, CMAX], ['g', () => goldSh, 170]]) crumbs[k] = { mk: m, n, live: 0, u: 0, mesh: null };
 function crumb(k) { const c = crumbs[k]; if (!c.mesh) { const g = chunkG; c.mesh = new T.InstancedMesh(g, c.mk(), c.n); c.mesh.frustumCulled = false; c.mesh.castShadow = k !== 'g'; c.mesh.visible = false; c.mesh.count = 0; root.add(c.mesh); } return c; }
 const shards = [], solids = []; let shardMove = 0;
 function body(o) { const b = { kind: 0, x: 0, y: 0, z: 0, q: new T.Quaternion(), vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, s: new V3(1, 1, 1), k: 1, pts: null, r: .1, rb: .06, m: 1, ii: 100, G: 11, t: 0, life: 3, still: 0, rest: false, hits: 0, set: null, i: 0, ...o }; shards.push(b); return b; }
@@ -398,6 +465,7 @@ function pebble(color, kind, size, p, v, life) {
 }
 const heavy = (a = .16) => Math.random() < a ? rnd(1.45, 2.1) : 1;                                    // 少数几块飞得特别远，散落才有层次
 function shatter(p, dir, pow, spread, up) {
+  const M0 = p.rig.M, hard = M0[3] > HT[p.type] * .6, skin = hard ? p.color.toUpperCase() : p.color; CRUSTS[p.color].value.set(hard ? 99 : -9, 0, M0[11], M0[23]);
   if (p.type === 'r') up *= .78; if (p.type === 'q') { spread *= 1.3; burst(p.g.position.clone(), 46, 2.4, null, 1.5); }
   const o = p.g.position, h = HT[p.type], sc = p.g.scale.clone(), Q = p.g.quaternion, Y = new T.Quaternion().setFromAxisAngle(new V3(0, 1, 0), p.body.rotation.y), F = fracture(p.type), B = bank(p.type, p.color), QY = Q.clone().multiply(Y), size = clamp(.7 + VAL[p.type] * .045, .7, 1.1), quality = reduced ? .3 : [.5, .75, 1, 1][q];
   for (let i = shards.length - 1; i >= 0; i--) if (shards[i].set === B) shards.splice(i, 1);          // 同一枚还没散尽又碎了：旧的让位
@@ -408,7 +476,7 @@ function shatter(p, dir, pow, spread, up) {
   F.forEach((f, i) => {
     const off = f.c.clone().applyQuaternion(Y).multiply(sc).applyQuaternion(Q), P0 = off.clone().add(o), out = new V3(off.x, 0, off.z); if (out.lengthSq() < 1e-5) out.set(rnd(-1, 1), 0, rnd(-1, 1)); out.normalize(); const hk = .5 + off.y / h, far = heavy() * lerp(1.25, .95, clamp(f.r / .28));
     const v = out.clone().multiplyScalar(spread * rnd(.55, 1.35) * far).addScaledVector(dir, pow * hk * rnd(.55, 1.25)).add(new V3(rnd(-.5, .5), up * rnd(.4, 1.2) * hk * Math.sqrt(far), rnd(-.5, .5))); if (p.type === 'b' && off.y > h * .8) v.y += 3.4;                                   // 象的冠顶高高弹起
-    const b = body({ kind: 0, set: B, i, s: sk, x: P0.x, y: Math.max(P0.y, (Math.abs(P0.x) < 5.1 && Math.abs(P0.z) < 5.1 ? 0 : TABLE) + .03), z: P0.z, vx: v.x, vy: v.y, vz: v.z, G: GRAV[p.type], r: f.r, rb: f.r * .5, m: f.r ** 2 * 6, life: rnd(2.5, 3.7), stone: p.color });
+    const b = body({ kind: 0, set: B, i, s: sk, x: P0.x, y: Math.max(P0.y, (Math.abs(P0.x) < 5.1 && Math.abs(P0.z) < 5.1 ? 0 : TABLE) + .03), z: P0.z, vx: v.x, vy: v.y, vz: v.z, G: GRAV[p.type], r: f.r, rb: f.r * .5, m: f.r ** 2 * 6, life: rnd(2.5, 3.7), stone: skin });
     b.q.copy(QY); b.pts = f.pts.slice(); for (let k = 0; k < b.pts.length; k += 3) { b.pts[k] *= sk.x; b.pts[k + 1] *= sk.y; b.pts[k + 2] *= sk.z; } b.ii = 1 / (.4 * f.r * f.r);
     // 转动来自受力点：离得越偏、推得越猛，转得越快
     const e = P0.sub(C), w = e.cross(v).multiplyScalar(5.2 / Math.max(.08, f.r * 2.2) * .28), L = w.length(); mS.compose(pS.set(b.x, b.y, b.z), b.q, sS.copy(sk)); B.S.setMatrixAt(i, mS); B.G.setMatrixAt(i, mS); w.multiplyScalar(Math.min(1, 17 / (L || 1))); b.wx = w.x + rnd(-3.5, 3.5); b.wy = w.y + rnd(-3.5, 3.5); b.wz = w.z + rnd(-3.5, 3.5); place(b);
@@ -416,7 +484,7 @@ function shatter(p, dir, pow, spread, up) {
   const nC = Math.round(96 * size * quality), nD = Math.round(190 * size * quality), R0 = .16; for (const x of all()) x.at0 = x.g.position.clone();
   for (let i = 0; i < nC + nD; i++) {
     const fine = i >= nC, a = rnd(6.283), y = rnd(.06, .95) * h, rr = R0 * Math.sqrt(Math.random()), off = new V3(Math.cos(a) * rr, y, Math.sin(a) * rr).multiply(sc).applyQuaternion(Q), P0 = off.clone().add(o), hk = .5 + off.y / h, k = heavy(fine ? .22 : .16) * (fine ? 1.35 : 1.12), v = new V3(Math.cos(a), 0, Math.sin(a)).multiplyScalar(spread * rnd(.35, 1.5) * k).addScaledVector(dir, pow * hk * rnd(.4, 1.3) * (fine ? 1.1 : 1)); v.y = up * rnd(.25, 1.45) * hk * Math.sqrt(k);
-    const b = pebble(Math.random() < (fine ? .16 : .13) ? 'g' : p.color, fine ? 2 : 1, fine ? .008 + .016 * Math.random() ** 2 : .026 + .042 * Math.random() ** 1.7, P0, v, fine ? rnd(1.8, 3.2) : rnd(2.3, 3.5)); if (b) place(b);
+    const b = pebble(Math.random() < (fine ? .16 : .13) ? 'g' : skin, fine ? 2 : 1, fine ? .008 + .016 * Math.random() ** 2 : .026 + .042 * Math.random() ** 1.7, P0, v, fine ? rnd(1.8, 3.2) : rnd(2.3, 3.5)); if (b) place(b);
   }
   B.S.visible = B.G.visible = true; p.kill();
 }
@@ -426,7 +494,7 @@ const hits = [], imp = (b, x, y, z, nx, ny, nz, e, mu, ux = 0, uy = 0, uz = 0) =
   const cx = y * nz - z * ny, cy = z * nx - x * nz, cz = x * ny - y * nx, j = -(1 + (vn < -.7 ? e : 0)) * vn / (1 + b.ii * (cx * cx + cy * cy + cz * cz)); let tx = px - vn * nx, ty = py - vn * ny, tz = pz - vn * nz; const L = Math.hypot(tx, ty, tz), f = L > 1e-5 ? -Math.min(mu * j, L / (1 + b.ii * (x * x + y * y + z * z))) / L : 0; tx *= f; ty *= f; tz *= f;
   const jx = nx * j + tx, jy = ny * j + ty, jz = nz * j + tz; b.vx += jx; b.vy += jy; b.vz += jz; b.wx += b.ii * (y * jz - z * jy); b.wy += b.ii * (z * jx - x * jz); b.wz += b.ii * (x * jy - y * jx); return -vn;
 };
-let mute = false; const chime = (b, v, surf) => { if (v > .55 && b.hits < 7 && !mute) { b.hits++; Snd.chip?.(b.kind, surf, v * (b.kind ? 1 : clamp(b.r / .18, .6, 1.3)), clamp(b.x / 6, -1, 1), b.stone === 'b' || b.set === crumbs.b); } };
+let mute = false; const chime = (b, v, surf) => { if (v > .55 && b.hits < 7 && !mute) { b.hits++; Snd.chip?.(b.kind, surf, v * (b.kind ? 1 : clamp(b.r / .18, .6, 1.3)), clamp(b.x / 6, -1, 1), /b/i.test(b.stone) || b.set === crumbs.b || b.set === crumbs.B); } };
 function solve(b, h, cols) {
   const dr = b.kind === 2 ? 1.0 : b.kind ? .3 : .12, d = Math.exp(-dr * h), dw = Math.exp(-(b.kind ? .5 : .35) * h); b.vy -= b.G * h; b.vx *= d; b.vy *= d; b.vz *= d; b.wx *= dw; b.wy *= dw; b.wz *= dw;
   { const W = b.wx * b.wx + b.wy * b.wy + b.wz * b.wz; if (W > 780) { const k = 28 / Math.sqrt(W); b.wx *= k; b.wy *= k; b.wz *= k; } const U = b.vx * b.vx + b.vy * b.vy + b.vz * b.vz; if (U > 225) { const k = 15 / Math.sqrt(U); b.vx *= k; b.vy *= k; b.vz *= k; } }
@@ -470,7 +538,7 @@ function stepShards(dt) {
   while (hits.length) { const [b, v] = hits.pop(), m = Math.min(4, v * .6 | 0); for (let i = 0; i < m; i++) { const a = rnd(6.283), s = rnd(.5, 1.5); pebble(b.stone, i ? 2 : 1, i ? rnd(.008, .018) : rnd(.022, .036), pS.set(b.x, Math.max(.03, b.y - b.r * .4), b.z), { x: b.vx * .5 + Math.cos(a) * s, y: rnd(.5, .22 * v + .7), z: b.vz * .5 + Math.sin(a) * s }, rnd(1.3, 2.2)); } mote({ p: new V3(b.x, .04, b.z), v: new V3(rnd(-.3, .3), .25, rnd(-.3, .3)), life: .45, s: .05, a: .5 }); }
   let j = 0; for (const k in crumbs) crumbs[k].u = 0;
   for (const b of shards) {
-    const f = (b.t - b.life) / .55; if (f > 0) { b.k = Math.max(0, 1 - E.in2(clamp(f))); if (Math.random() < (b.kind === 0 ? .2 : b.kind === 1 ? .05 : .012)) mote({ p: new V3(b.x, b.y, b.z), v: new V3(rnd(-.3, .3), rnd(.3, 1), rnd(-.3, .3)), life: rnd(.4, .9), s: rnd(.02, .05), a: .8 }); }
+    const f = (b.t - b.life) / .55; if (f > 0) { b.k = Math.max(0, 1 - E.in2(clamp(f))); if (b.set !== crumbs.W && b.set !== crumbs.B && Math.random() < (b.kind === 0 ? .2 : b.kind === 1 ? .05 : .012)) mote({ p: new V3(b.x, b.y, b.z), v: new V3(rnd(-.3, .3), rnd(.3, 1), rnd(-.3, .3)), life: rnd(.4, .9), s: rnd(.02, .05), a: .8 }); }
     if (TABLE < -9 && b.y < -7) b.life = Math.min(b.life, b.t); if (!b.rest || f > 0) shardMove++; const dead = f >= 1; mS.compose(pS.set(b.x, b.y, b.z), b.q, sS.copy(b.s).multiplyScalar(dead ? 1e-4 : Math.max(b.k, 1e-3)));
     if (b.kind === 0) { b.set.S.setMatrixAt(b.i, mS); b.set.G.setMatrixAt(b.i, mS); } else if (!dead) b.set.mesh.setMatrixAt(b.set.u++, mS);
     if (!dead) shards[j++] = b;
@@ -781,6 +849,7 @@ function drag(x, y) { if (!hold) return null; const r = aim(x, y); const h = r.i
 function release() { hold = null; wake(1); }
 
 /* ---------- 相机 ---------- */
+const near = { p: new V3(), k: 0, v: 0, to: 0, t: 0 };
 let W = 1, H = 1, ins = { t: 64, b: 72, l: 12, r: 12 }, az = 0, azT = 0, pol = .7, polT = .7, zoom = 1, zoomT = 1, orb = 0, orbT = 0, polU = null, ov = 0, dist = 20, menu = true, spin = 0, px = 0, py = 0, pxT = 0, pyT = 0;
 const base = () => polU !== null && !menu ? polU : W / H > 1.05 ? .8 : W / H > .75 ? .62 : .47;
 const corners = []; for (const x of [-5.02, 5.02]) for (const z of [-5.02, 5.02]) corners.push(new V3(x, 0, z)); for (const x of [-3.5, 3.5]) for (const z of [-3.5, 3.5]) corners.push(new V3(x, 1.8, z));
@@ -811,6 +880,7 @@ function place() {
   for (let i = 0; i < cine.L.length; i++) { const o = cine.L[i], w = i === 0 && o.t >= o.dur ? 1 : o.ease(clamp(o.t / o.dur)), g = 2.6 * (1 - Math.exp(-o.t / 2.6)); mixCam(cine, typeof o.s === 'function' ? o.s(o.t) : o.s || eye, w, o.yaw * g, o.push * g); home = lerp(home, o.s ? 0 : 1, w); }
   cine.k = 1 - home; cine.home = home; const sk = shake * lerp(.9, 1.2, home), nt = clk * 17;
   cam.position.copy(cine.p).addScaledVector(punch, 1); if (shake > .0004) cam.position.add(tv.set(nz(nt, 1), nz(nt, 2), nz(nt, 3)).multiplyScalar(sk)); cam.fov = cine.fov;
+  if (near.k > .001) { const k = near.k * home; cam.position.lerp(near.p, k); cine.l.lerp(near.p, k * 1.15); }                      // 石化时镜头轻轻凑过去
   tv.copy(cine.l).addScaledVector(punch, .55); cm.lookAt(cam.position, tv, home > .999 ? cam.up : UPV); cam.quaternion.setFromRotationMatrix(cm); if (Math.abs(cine.roll) > 1e-4) cam.quaternion.multiply(qd.setFromAxisAngle(ZV, cine.roll)); if (shake > .0004 && cine.k > .01) cam.quaternion.multiply(qd.setFromAxisAngle(ZV, nz(nt * .8, 4) * sk * .09));
   if (cam.view) { cam.view.offsetX *= home; cam.view.offsetY *= home; }
   cam.updateProjectionMatrix(); cam.updateMatrixWorld();
@@ -866,7 +936,7 @@ function build() {
 }
 const bgc = scene.background, FXR = self.FXR = {};
 function shadows() {                                       // 没有东西挪动就不重画阴影
-  let k = Math.round(rig.rotation.y * 2000) + shards.length * 7.31; for (const p of all()) { const o = p.g.position, r = p.g.rotation, c = p.g.scale; k += (o.x * 3.17 + o.y * 7.77 + o.z * 5.31 + r.x * 2.3 + r.y * 4.1 + r.z * 1.7 + c.x * 6.1 + c.y * 9.7) * (1 + p.g.id % 97) + (p.g.visible ? 1.7 : 0) + p.rig.ver * .137; }
+  let k = Math.round(rig.rotation.y * 2000) + shards.length * 7.31 + (self.SX.xk || 0) * .0171; for (const p of all()) { const o = p.g.position, r = p.g.rotation, c = p.g.scale; k += (o.x * 3.17 + o.y * 7.77 + o.z * 5.31 + r.x * 2.3 + r.y * 4.1 + r.z * 1.7 + c.x * 6.1 + c.y * 9.7) * (1 + p.g.id % 97) + (p.g.visible ? 1.7 : 0) + p.rig.ver * .137; }
   if (shardMove || Math.abs(k - shadowKey) > .002) { shadowKey = k; R.shadowMap.needsUpdate = key.shadow.needsUpdate = true; const L = self.LIGHT; if (L) for (const l of L.lamps) if (l.k > 0) l.L.shadow.needsUpdate = true; } else if (self.SX.casts()) R.shadowMap.needsUpdate = true;
 }
 function world() {
@@ -941,6 +1011,7 @@ function step(real) {
   { const kf = 1 - Math.exp(-real * 5); let f = 0; for (let i = 0; i < 64; i++) { const d = fogT[i] - fogV[i]; if (Math.abs(d) > .003) { fogV[i] += d * kf; f = 1; } else fogV[i] = fogT[i]; fogB[i] = fogV[i] * 255; } if (f) { fogTex.needsUpdate = true; until = Math.max(until, performance.now() + 100); } U.uFog.value += (fogK - U.uFog.value) * kf; }
   checkK += ((checkSq ? 1 : 0) - checkK) * kh * .5; U.uC.value.z = checkK;
   dimV += (dimT - dimV) * (1 - Math.exp(-real * 9)); { const k = Math.min(1, dimV); key.intensity = 2.7 * k * LS.ki; rim.intensity = .5 * lerp(.45, 1, k) * LS.ri; scene.environmentIntensity = .62 * lerp(.12, 1, k) * LS.ei; goldEnv.v = k; fin.uniforms.toneMappingExposure.value = Math.max(1, dimV); }
+  if (near.t > 0 || near.k > .001) { near.t -= real; const T = near.t > 0 ? near.to : 0; near.v += ((T - near.k) * 14 - near.v * 7.4) * Math.min(real, .05); near.k = Math.max(0, near.k + near.v * Math.min(real, .05)); wake(.1); }
   shake *= Math.exp(-real * 8.5); stepCam(real * Math.min(tempo, 3)); pv.addScaledVector(punch, -210 * real).multiplyScalar(Math.exp(-real * 17)); punch.addScaledVector(pv, real);
   const kc = 1 - Math.exp(-real * 5.5); let da = azT - az; az += da * kc; orbT += ov * real; ov *= Math.exp(-real * 5); orb += (orbT - orb) * (1 - Math.exp(-real * 16)); polT = base(); pol += (polT - pol) * (1 - Math.exp(-real * (polU === null ? 5.5 : 12))); zoom += (zoomT - zoom) * kc * 1.6; px += (pxT - px) * kc; py += (pyT - py) * kc; if (menu) spin += real * .07;
   cam.getWorldDirection(glossD); for (const m of gloss) { m.envMapRotation.y = az + orb; m.envMapIntensity = .62 * LS.ei * lerp(.12, 1, Math.min(1, dimV)) * lerp(1, .1, E.io2(clamp((Math.max(pol, Math.acos(clamp(-glossD.y, -1, 1))) - .88) / .4))); }   // 低角度时压住石面的反光，免得发白
@@ -971,7 +1042,7 @@ async function sharpen(M) {
   }
 }
 self.SX = { get shards() { return shards; },  lightset, aim: keyFrom, bank, goldSh, drop: p => { if (pieces[p.sq] === p) delete pieces[p.sq]; }, chipoff, set floor(v) { TABLE = v; }, shock, rumble, nudge,
-  T, V3, R, scene, root, props, cam, stat, E, tw, wait, hitstop, nz, shot, compile, bench, world, shardGeos, smooth5, get clk() { return clk; }, get hold() { return hold; }, get hover() { return hover; }, get rat() { return rat; }, idleP, calmNow: () => !tweens.length && !shards.length && !menu, get dtk() { return dtk; }, get now() { return now; }, get q() { return q; }, get auto() { return forced === undefined && pref === 'auto'; }, setQ: v => { q = v; build(); }, casts: () => false, noise: NOI, alive: () => false, half: dm.uniforms.h, fog: v => { fogK = v ? 1 : 0; if (v) for (let i = 0; i < 64; i++) fogT[i] = v.has(i) ? 1 : 0; wake(1); }, cleave, solids, warmShards, drill, get shards() { return shards; }, blob: () => new T.Mesh(blobGeo, new T.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, opacity: .6 })), cuts: () => [...CUT.w.flat(), ...CUT.b.flat()], wave, quake, kick, trace, mote, burst, skirt, stream, gather, spark, rnd, lerp, clamp, HT, VAL, GEOS, LODS, MAT, stoneMat, statue, goldIn, gilt, flash, aura, travel, arrive, land, settle, dread, shatter, form, melt, prop, point, SIG, steppers, fin, cine, reduced, sq, wake, goldEnv,
+  T, V3, R, scene, root, props, cam, stat, E, tw, wait, hitstop, nz, shot, compile, bench, world, shardGeos, smooth5, get clk() { return clk; }, get hold() { return hold; }, get hover() { return hover; }, get rat() { return rat; }, idleP, calmNow: () => !tweens.length && !shards.length && !menu, get dtk() { return dtk; }, get now() { return now; }, get q() { return q; }, get auto() { return forced === undefined && pref === 'auto'; }, setQ: v => { q = v; build(); }, casts: () => false, noise: NOI, alive: () => false, half: dm.uniforms.h, fog: v => { fogK = v ? 1 : 0; if (v) for (let i = 0; i < 64; i++) fogT[i] = v.has(i) ? 1 : 0; wake(1); }, cleave, solids, warmShards, drill, get shards() { return shards; }, blob: () => new T.Mesh(blobGeo, new T.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, opacity: .6 })), cuts: () => [...CUT.w.flat(), ...CUT.b.flat()], wave, quake, kick, trace, mote, burst, skirt, stream, gather, spark, rnd, lerp, clamp, HT, VAL, GEOS, LODS, MAT, bench2: () => [...trophies.w, ...trophies.b], CRUSTS, CRM, chunkG, pebble, prof: t => fracture(t).prof, stoneMat, statue, goldIn, gilt, flash, aura, travel, arrive, land, settle, dread, shatter, form, melt, prop, point, SIG, steppers, fin, cine, reduced, sq, wake, goldEnv,
   dim: v => { dimT = v; }, heading: () => azT + orbT, get aspect() { return W / H; }, get pol() { return pol; }, pieces: () => pieces, active: () => false, reset: () => {}, onBlow: null, pick: null, mir: { value: 0 }, blow: (...a) => blow(...a), gloss,
 };
 self.Scene = {
@@ -981,6 +1052,8 @@ self.Scene = {
   view: c => { side = c; let t = c === 'w' ? 0 : Math.PI; azT = t; wake(2); },
   // 自由视角：水平 360 度无限转，俯仰从正上方到几乎贴着桌面
   orbit: (dx, dy) => { orbT -= dx * .0062; polU = clamp((polU ?? pol) - dy * .0052, .001, 1.43); ov = 0; wake(.8); }, fling: v => { ov = clamp(-v * .0062, -5, 5); wake(1.5); },
+  /* 镜头凑近 p 看 t 秒，k 是凑多近（0 到 1） */
+  leanTo: (p, k, t) => { if (reduced) return; if (!p) { near.t = 0; return; } if (near.k < .02) near.p.copy(p); else near.p.lerp(p, .5); near.to = k; near.t = t; wake(t + 1); },
   setView: (o, p, z = 1) => { const n = Math.round((orbT - o) / (Math.PI * 2)); orb -= n * Math.PI * 2; orbT = o; polU = p; zoomT = z; ov = 0; wake(2); },
   getView: () => ({ o: Math.atan2(Math.sin(orbT), Math.cos(orbT)), p: polU, z: zoomT }), heading: () => azT + orbT,
   get signatures() { return SIG; }, get fx() { return fxOn; }, set fx(v) { fxOn = v; }, onSig: null,
