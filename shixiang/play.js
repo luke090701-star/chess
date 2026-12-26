@@ -123,7 +123,7 @@ async function move(m) {
 /* 摆到某个局面时，只有刚照过的那盏灯亮着 */
 const relight = () => { const w = 1 - G.s.t, i = G.s.lamp[w]; if (i >= 0) lamps[w].set(i, true); };
 async function shine(i) {
-  const w = G.n.t, k = token, got = g.catches(G.n, i).length; mend(G.n.mine); const s0 = G.n; G.s = g.aim(G.n, i); G.n = null; G.aimAt = -1; busy = true; lamps[w].set(i, true, true, true); lamps[1 - w].set(-1); if (got) { const c = at(cells(i)[4]); c.y = .7; Scene.leanTo(c, Math.min(.36, (g.catches(s0, i).some(q => g.T(s0.b[q]) === 6) ? .30 : .20) + got * .015), 1.55); } Snd.lamp?.(w, { n: got, own: !G.pal && w !== G.me }); remember(); veil(); marksNow(true); paint(); save(); await Scene.wait(got && !G.net && !G.pal ? .95 : .5); if (k !== token) return; busy = false; marksNow();
+  const w = G.n.t, k = token, got = g.catches(G.n, i).length; mend(G.n.mine); G.s = g.aim(G.n, i); G.n = null; G.aimAt = -1; busy = true; lamps[w].set(i, true, true, true); lamps[1 - w].set(-1); Snd.lamp?.(w, { n: got, own: !G.pal && w !== G.me }); remember(); veil(); marksNow(true); paint(); save(); await Scene.wait(.5); if (k !== token) return; busy = false; marksNow();
   const e = g.ended(G.s); if (e) return finish(e); next();
 }
 /* 每回合开始 */
@@ -305,7 +305,7 @@ async function go(m) { if (G.net) { put(m.f * 64 + m.t); if (!await move(m)) ret
 const confirm = () => { if (!G.n || G.aimAt < 0 || (G.net && !mine())) return; if (G.net) put(1e4 + G.aimAt); shine(G.aimAt); };
 function spot(x, y) { const h = Scene.pick(x, y); if (G?.n) { const o = h.piece && S.pieces()[h.piece], hit = o && o.g.visible && o.color !== col(G.n.t) ? h.piece : h.square; return hit ? idx(hit) : null; } if (sel !== null) { const L = legal(sel).map(m => nm(m.t)); if (h.piece && L.includes(h.piece) && S.pieces()[h.piece]?.g.visible) return idx(h.piece); if (L.includes(h.square)) return idx(h.square); } const can = x => x && legal(idx(x)).length > 0, k = h.piece && S.pieces()[h.piece]?.g.visible ? h.piece : h.square; if (h.piece !== h.square && !can(h.piece) && can(h.square)) return idx(h.square);   // 前面高个子挡住时，选后面能走的那尊
   return k ? idx(k) : null; }
-cv.addEventListener('pointerdown', e => { Scene.leanTo(null); const [x, y] = xy(e); cursor = null; pt.set(e.pointerId, [x, y]); try { cv.setPointerCapture(e.pointerId); } catch {} if (pt.size === 2) { const p = [...pt.values()]; pinch = Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]); down = null; return; } down = { x, y }; });
+cv.addEventListener('pointerdown', e => { const [x, y] = xy(e); cursor = null; pt.set(e.pointerId, [x, y]); try { cv.setPointerCapture(e.pointerId); } catch {} if (pt.size === 2) { const p = [...pt.values()]; pinch = Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]); down = null; return; } down = { x, y }; });
 cv.addEventListener('pointermove', e => {
   const [x, y] = xy(e); if (pt.has(e.pointerId)) pt.set(e.pointerId, [x, y]); if (pt.size === 2) { const p = [...pt.values()], d = Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]); if (pinch) Scene.zoom(pinch / d); pinch = d; return; }
   if (!down && e.pointerType === 'mouse' && G && !G.n && self.LIFE) { const h = Scene.pick(x, y); LIFE.watch(h.piece || h.square, col(G.pal ? 1 - now().t : foe())); }

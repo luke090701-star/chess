@@ -115,18 +115,21 @@ const CRUSTGL = (B, kind) => `
     float run=smoothstep(.40,0.,f+(V.z-.5)*.34)*step(yy-.46,vS.x)*(1.-pS)*step(.001,1.-vS.y); if(run>0.&&vS.y<.001) diffuseColor.rgb*=1.-.88*run*max(c1,(1.-smoothstep(.0005,.0018+px*.4,d2))*.7*smoothstep(.5,.9,run));
     if(pS>.001){
       vec4 c=n4(q*104.), g=n4(vec3(vLp.x*23.,vLp.y*1.7,vLp.z*23.)+vSd*5.), e=n4(q*2.6+20.); float up=clamp(vUp,-1.,1.);
-      vec3 S=${B ? 'mix(vec3(.042,.045,.050),vec3(.078,.078,.077),e.x)' : 'mix(vec3(.185,.178,.168),vec3(.315,.295,.258),e.x)'};
+      vec3 S=${B ? 'mix(vec3(.032,.035,.040),vec3(.058,.059,.060),e.x)' : 'mix(vec3(.185,.178,.168),vec3(.315,.295,.258),e.x)'};
       S*=.80+.42*a.y; S*=mix(1.,.72+.56*b.y,.9); S*=mix(1.,.70+.60*c.x,far);                                       // 云状、颗粒、细砂三级深浅
       S=mix(S,S*${B ? 'vec3(1.9,1.8,1.65)' : 'vec3(1.32,1.31,1.27)'},smoothstep(.68,.80,c.y)*far*.8); S*=1.-.40*smoothstep(.74,.86,c.z)*far;                 // 长石的亮点、角闪石的暗点
       float pit=smoothstep(.74,.84,b.z)*smoothstep(.45,.65,a.x)*clamp(1.-px*14.,0.,1.); S*=1.-.38*pit;                                    // 风化的麻点
       S*=1.-.34*smoothstep(.52,.78,g.x)*(1.-smoothstep(.35,.8,up));                                                  // 雨水顺着往下淌的暗痕
-      S=mix(S,${B ? 'vec3(.112,.110,.105)' : 'vec3(.40,.385,.35)'},smoothstep(.45,.95,up)*(.35+.4*b.w)*smoothstep(.35,.8,gAo));                               // 朝上的面积着石粉
+      S=mix(S,${B ? 'vec3(.078,.077,.074)' : 'vec3(.40,.385,.35)'},smoothstep(.45,.95,up)*(.35+.4*b.w)*smoothstep(.35,.8,gAo));                               // 朝上的面积着石粉
       vec4 L=texture(uVo,q*2.05+.7); float li=smoothstep(.60,.70,e.y+.10*(b.y-.5))*smoothstep(.05,.40,L.x)*step(.45,L.y); li*=.75-.45*smoothstep(.25,.5,L.x)*(1.-smoothstep(.5,.75,L.x)); S=mix(S,${B ? 'vec3(.105,.108,.072)' : 'vec3(.40,.40,.27)'}*(.75+.5*c.w),li*.62);   // 地衣，一圈一圈
       S*=mix(1.,.50+.62*smoothstep(.15,.95,gAo),.9);
       float cell=step(.5,V.y)*2.-1., ch=sin(dot(vLp,normalize(vec3(.55*cell,1.,.35-V.w*.7)))*430.+b.x*3.2)*smoothstep(.40,.62,a.w)*clamp(1.-px*120.,0.,1.);     // 凿痕：每一块石头方向不同
       S*=1.+.10*ch; S*=1.-.40*wide*(1.-c1); S+=S*.55*smoothstep(w1*3.4+px,w1*1.4,d)*smoothstep(.45,.8,b.w);                                  // 缝口发暗，边上磕掉一点露出新茬
       S*=(1.-.90*c1)*(1.-.78*c2);
-      float leaf=mI==1?smoothstep(.555,.60,a.w*.55+b.z*.30+(1.-gAo)*.34)*(1.-c1):0.; pM=leaf; pR=mix(.93-.08*c.x,.46,leaf); S=mix(S,vec3(.62,.38,.15)*(.55+.6*b.x),leaf);          // 描金剥落，只在凹处剩几片
+      // 金色裂痕：几道长缝和一部分大裂口里灌着金，两边留一线黑，离得远也至少有一个像素宽。石壳刚爬过的地方最亮，随后暗成旧金
+      vec3 gm=smoothstep(.36,.50,k1.xyz)*smoothstep(.05,.13,yy), gk=(.0015+.0036*b.x)*gm, gl=(1.-smoothstep(gk*.6,gk+px*.32,kd))*step(.0004,gk)*clamp(gk*5./(px*.5+gk),0.,1.), gr=(1.-smoothstep(gk*1.3,gk*2.4+.004+px*.4,kd))*step(.0004,gk);
+      float gv=smoothstep(.50,.60,k1.w)*smoothstep(.30,.45,V.z)*clamp(1.3-px*30.,0.,1.), gd=max(max(gl.x,max(gl.y,gl.z)),(1.-smoothstep(w1*.25,w1*.52+px*.45,d))*gv); { vec3 o=smoothstep(vec3(.075),vec3(.012),kd)*gm; gd=max(gd,(1.-smoothstep(.0005,.0017+px*.4,d2))*max(o.x,max(o.y,o.z))*smoothstep(.40,.55,V2.z)*far); } S*=1.-.82*max(gr.x,max(gr.y,gr.z));
+      float leaf=mI==1?smoothstep(.555,.60,a.w*.55+b.z*.30+(1.-gAo)*.34)*(1.-c1):0.; leaf=max(leaf,gd); pM=leaf; pR=mix(mix(.93-.08*c.x,.46,leaf),.30+.14*c.y,gd); S=mix(S,mix(vec3(.62,.38,.15)*(.55+.6*b.x),vec3(.98,.63,.22)*(.72+.5*b.y),gd),leaf); pHot=gd*pS*(.13+1.15*exp(-max(vS.x-yy,0.)/.34));          // 描金剥落，只在凹处剩几片
       pSp=smoothstep(.875,.92,c.w)*(1.-leaf)*far*step(.02,1.-c1); pR=mix(pR,.16,pSp); S=mix(S,${B ? 'vec3(.19,.185,.17)' : 'vec3(.60,.58,.55)'},pSp*.6); pN=(c.xyz-.5)*pSp*2.6;       // 云母，灯一晃就闪
       float lip=exp(-pow((f+.012)/.022,2.)); S=mix(S,S*1.5+${B ? '.035' : '.10'},lip*.7);                                    // 石壳的边沿最新，颜色最浅
       // 凹凸：写成高度往哪边升（物体坐标），不用屏幕差分，近看才不会有小方块
@@ -849,7 +852,6 @@ function drag(x, y) { if (!hold) return null; const r = aim(x, y); const h = r.i
 function release() { hold = null; wake(1); }
 
 /* ---------- 相机 ---------- */
-const near = { p: new V3(), k: 0, v: 0, to: 0, t: 0 };
 let W = 1, H = 1, ins = { t: 64, b: 72, l: 12, r: 12 }, az = 0, azT = 0, pol = .7, polT = .7, zoom = 1, zoomT = 1, orb = 0, orbT = 0, polU = null, ov = 0, dist = 20, menu = true, spin = 0, px = 0, py = 0, pxT = 0, pyT = 0;
 const base = () => polU !== null && !menu ? polU : W / H > 1.05 ? .8 : W / H > .75 ? .62 : .47;
 const corners = []; for (const x of [-5.02, 5.02]) for (const z of [-5.02, 5.02]) corners.push(new V3(x, 0, z)); for (const x of [-3.5, 3.5]) for (const z of [-3.5, 3.5]) corners.push(new V3(x, 1.8, z));
@@ -880,7 +882,6 @@ function place() {
   for (let i = 0; i < cine.L.length; i++) { const o = cine.L[i], w = i === 0 && o.t >= o.dur ? 1 : o.ease(clamp(o.t / o.dur)), g = 2.6 * (1 - Math.exp(-o.t / 2.6)); mixCam(cine, typeof o.s === 'function' ? o.s(o.t) : o.s || eye, w, o.yaw * g, o.push * g); home = lerp(home, o.s ? 0 : 1, w); }
   cine.k = 1 - home; cine.home = home; const sk = shake * lerp(.9, 1.2, home), nt = clk * 17;
   cam.position.copy(cine.p).addScaledVector(punch, 1); if (shake > .0004) cam.position.add(tv.set(nz(nt, 1), nz(nt, 2), nz(nt, 3)).multiplyScalar(sk)); cam.fov = cine.fov;
-  if (near.k > .001) { const k = near.k * home; cam.position.lerp(near.p, k); cine.l.lerp(near.p, k * 1.15); }                      // 石化时镜头轻轻凑过去
   tv.copy(cine.l).addScaledVector(punch, .55); cm.lookAt(cam.position, tv, home > .999 ? cam.up : UPV); cam.quaternion.setFromRotationMatrix(cm); if (Math.abs(cine.roll) > 1e-4) cam.quaternion.multiply(qd.setFromAxisAngle(ZV, cine.roll)); if (shake > .0004 && cine.k > .01) cam.quaternion.multiply(qd.setFromAxisAngle(ZV, nz(nt * .8, 4) * sk * .09));
   if (cam.view) { cam.view.offsetX *= home; cam.view.offsetY *= home; }
   cam.updateProjectionMatrix(); cam.updateMatrixWorld();
@@ -1011,7 +1012,6 @@ function step(real) {
   { const kf = 1 - Math.exp(-real * 5); let f = 0; for (let i = 0; i < 64; i++) { const d = fogT[i] - fogV[i]; if (Math.abs(d) > .003) { fogV[i] += d * kf; f = 1; } else fogV[i] = fogT[i]; fogB[i] = fogV[i] * 255; } if (f) { fogTex.needsUpdate = true; until = Math.max(until, performance.now() + 100); } U.uFog.value += (fogK - U.uFog.value) * kf; }
   checkK += ((checkSq ? 1 : 0) - checkK) * kh * .5; U.uC.value.z = checkK;
   dimV += (dimT - dimV) * (1 - Math.exp(-real * 9)); { const k = Math.min(1, dimV); key.intensity = 2.7 * k * LS.ki; rim.intensity = .5 * lerp(.45, 1, k) * LS.ri; scene.environmentIntensity = .62 * lerp(.12, 1, k) * LS.ei; goldEnv.v = k; fin.uniforms.toneMappingExposure.value = Math.max(1, dimV); }
-  if (near.t > 0 || near.k > .001) { near.t -= real; const T = near.t > 0 ? near.to : 0; near.v += ((T - near.k) * 14 - near.v * 7.4) * Math.min(real, .05); near.k = Math.max(0, near.k + near.v * Math.min(real, .05)); wake(.1); }
   shake *= Math.exp(-real * 8.5); stepCam(real * Math.min(tempo, 3)); pv.addScaledVector(punch, -210 * real).multiplyScalar(Math.exp(-real * 17)); punch.addScaledVector(pv, real);
   const kc = 1 - Math.exp(-real * 5.5); let da = azT - az; az += da * kc; orbT += ov * real; ov *= Math.exp(-real * 5); orb += (orbT - orb) * (1 - Math.exp(-real * 16)); polT = base(); pol += (polT - pol) * (1 - Math.exp(-real * (polU === null ? 5.5 : 12))); zoom += (zoomT - zoom) * kc * 1.6; px += (pxT - px) * kc; py += (pyT - py) * kc; if (menu) spin += real * .07;
   cam.getWorldDirection(glossD); for (const m of gloss) { m.envMapRotation.y = az + orb; m.envMapIntensity = .62 * LS.ei * lerp(.12, 1, Math.min(1, dimV)) * lerp(1, .1, E.io2(clamp((Math.max(pol, Math.acos(clamp(-glossD.y, -1, 1))) - .88) / .4))); }   // 低角度时压住石面的反光，免得发白
@@ -1052,8 +1052,6 @@ self.Scene = {
   view: c => { side = c; let t = c === 'w' ? 0 : Math.PI; azT = t; wake(2); },
   // 自由视角：水平 360 度无限转，俯仰从正上方到几乎贴着桌面
   orbit: (dx, dy) => { orbT -= dx * .0062; polU = clamp((polU ?? pol) - dy * .0052, .001, 1.43); ov = 0; wake(.8); }, fling: v => { ov = clamp(-v * .0062, -5, 5); wake(1.5); },
-  /* 镜头凑近 p 看 t 秒，k 是凑多近（0 到 1） */
-  leanTo: (p, k, t) => { if (reduced) return; if (!p) { near.t = 0; return; } if (near.k < .02) near.p.copy(p); else near.p.lerp(p, .5); near.to = k; near.t = t; wake(t + 1); },
   setView: (o, p, z = 1) => { const n = Math.round((orbT - o) / (Math.PI * 2)); orb -= n * Math.PI * 2; orbT = o; polU = p; zoomT = z; ov = 0; wake(2); },
   getView: () => ({ o: Math.atan2(Math.sin(orbT), Math.cos(orbT)), p: polU, z: zoomT }), heading: () => azT + orbT,
   get signatures() { return SIG; }, get fx() { return fxOn; }, set fx(v) { fxOn = v; }, onSig: null,

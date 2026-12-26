@@ -138,7 +138,7 @@ self.Snd = {
   heart: ok((k = 1) => { const o = bus(.62 * k, .25, 0, 'hit'); [[0, 1], [.25, .62]].forEach(([t, v]) => { osc(o, 82, .9 * v, .17, { t, to: 42, a: .010 }); osc(o, 168, .34 * v, .075, { t, to: 90, a: .006, type: 'triangle' }); noise(o, 210, .8, .42 * v, .06, { t, type: 'lowpass', a: .006 }); }); }),
   stone: ok((k, a = 1, b = 0, c = 1, d = 0, e, f) => {
     const p = b * .62, own = LT.own, V = Math.random() * 3 | 0, dk = own ? 2600 : 0;
-    if (k === 'crawl') hit('z_crawl' + V, { t: .10, rate: 1.12 / d * r(.97, 1.03), g: (own ? .8 : 1) / Math.sqrt(.5 + c * .5), pan: p, send: .22, lp: dk, tune: 1 });
+    if (k === 'crawl') hit('z_crawl' + V, { rate: .36 / d * r(.97, 1.03), g: (own ? .8 : 1) / Math.sqrt(.5 + c * .5), pan: p, send: .22, lp: dk, tune: 1 });
     else if (k === 'lock') {   // a 身高，c 这次一共几尊，d 第几尊，e 收场时的一大片，f 是谁
       const S = a < 1.15 ? 0 : a < 1.6 ? 1 : 2; hit('z_lock' + S, { g: (e ? .45 : 1) * (1 + .12 * S) / (1 + .10 * Math.min(6, d)), pan: p, rate: r(.95, 1.05), send: .3 }); if (!e) duck(.35, .05, .25);
       if (e) { if (d % 2 === 0) hit('z_bell', { rate: 2 ** (([12, 9, 7, 4, 2, 0, -3, -5][(d >> 1) % 8] - 12) / 12), g: .42, pan: p, send: .9, tune: 1 }); return; }
