@@ -505,7 +505,7 @@ const hits = [], imp = (b, x, y, z, nx, ny, nz, e, mu, ux = 0, uy = 0, uz = 0) =
   const cx = y * nz - z * ny, cy = z * nx - x * nz, cz = x * ny - y * nx, j = -(1 + (vn < -.7 ? e : 0)) * vn / (1 + b.ii * (cx * cx + cy * cy + cz * cz)); let tx = px - vn * nx, ty = py - vn * ny, tz = pz - vn * nz; const L = Math.hypot(tx, ty, tz), f = L > 1e-5 ? -Math.min(mu * j, L / (1 + b.ii * (x * x + y * y + z * z))) / L : 0; tx *= f; ty *= f; tz *= f;
   const jx = nx * j + tx, jy = ny * j + ty, jz = nz * j + tz; b.vx += jx; b.vy += jy; b.vz += jz; b.wx += b.ii * (y * jz - z * jy); b.wy += b.ii * (z * jx - x * jz); b.wz += b.ii * (x * jy - y * jx); return -vn;
 };
-let mute = false; const chime = (b, v, surf) => { if (v > .55 && b.hits < 7 && !mute) { b.hits++; Snd.chip?.(b.kind, surf, v * (b.kind ? 1 : clamp(b.r / .18, .6, 1.3)), clamp(b.x / 6, -1, 1), /b/i.test(b.stone) || b.set === crumbs.b || b.set === crumbs.B); } };
+let mute = false; const chime = (b, v, surf) => { if (v > .55 && b.hits < 7 && !mute) { b.hits++; Snd.chip?.(b.kind, surf, v * (b.kind ? 1 : clamp(b.r / .18, .6, 1.3)), clamp(b.x / 6, -1, 1), /b/i.test(b.stone) || b.set === crumbs.b || b.set === crumbs.B, b.shell); } };
 function solve(b, h, cols) {
   const dr = b.kind === 2 ? 1.0 : b.kind ? .3 : .12, d = Math.exp(-dr * h), dw = Math.exp(-(b.kind ? .5 : .35) * h); b.vy -= b.G * h; b.vx *= d; b.vy *= d; b.vz *= d; b.wx *= dw; b.wy *= dw; b.wz *= dw;
   { const W = b.wx * b.wx + b.wy * b.wy + b.wz * b.wz; if (W > 780) { const k = 28 / Math.sqrt(W); b.wx *= k; b.wy *= k; b.wz *= k; } const U = b.vx * b.vx + b.vy * b.vy + b.vz * b.vz; if (U > 225) { const k = 15 / Math.sqrt(U); b.vx *= k; b.vy *= k; b.vz *= k; } }

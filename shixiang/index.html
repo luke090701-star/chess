@@ -80,7 +80,7 @@ a.w{text-decoration:none;display:inline-block}
   const F = ['vendor.js', 'geo.js', 'tex-board.js', 'glyph.js', 'pics.js', 'sound.js', 'snd-stone.js', 'scene.js', 'light.js', 'life.js', 'stone.js', 'dovegeo.js', 'dove.js', 'stage.js', 'rules.js', 'qr.js', 'net.js', 'play.js'], B = document.querySelectorAll('#load b'), W = document.getElementById('wait'); let n = 0, bad = false;
   const fail = t => { if (!bad) { bad = true; W.innerHTML = t; } }, lit = () => B.forEach((b, k) => b.classList.toggle('on', n / F.length > k / 5.2));
   const slow = setTimeout(() => { if (!bad && !self.READY) W.textContent = '第一次打开要多等一会儿'; }, 4500);
-  const add = f => { const s = document.createElement('script'); s.async = false; s.src = f + '?v=5be79c6e'; s.onload = () => { n++; lit(); }; s.onerror = () => { fail('网络断了一下，没有下载完整。<br><button class="w hi" onclick="location.reload()">重新载入</button>'); }; document.body.append(s); };
+  const add = f => { const s = document.createElement('script'); s.async = false; s.src = f + '?v=72e45819'; s.onload = () => { n++; lit(); }; s.onerror = () => { fail('网络断了一下，没有下载完整。<br><button class="w hi" onclick="location.reload()">重新载入</button>'); }; document.body.append(s); };
   try { if (!document.createElement('canvas').getContext('webgl2')) throw 0; F.forEach(f => add(f)); } catch { clearTimeout(slow); fail('这个浏览器显示不了 3D 棋盘。请换 Safari 或 Chrome 打开。'); }
 }
 </script>
