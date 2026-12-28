@@ -143,19 +143,27 @@ const CRUSTGL = (B, kind) => `
 const CRUSTNM = `
 if(pS>.001){ vec3 sX=dFdx(-vViewPosition),sY=dFdy(-vViewPosition),R1=cross(sY,normal),R2=cross(normal,sX); float dt=dot(sX,R1); vec3 nn=abs(dt)*normal-sign(dt)*pS*(dot(pG,dFdx(vLp))*R1+dot(pG,dFdy(vLp))*R2); if(dot(nn,nn)>1e-24) normal=normalize(nn); if(pSp>.001) normal=normalize(normal+pN); }`;
 
-function stoneMat(c, kind = '', crust = kind === 'shard' ? CRUSTS[c] : CRUST) {                       // kind：'' 棋子，'shard' 碎壳（带原位坐标），'crumb' 碎石。crust：石化的程度
+/* 石碑：正面凿字填金。uGl 是字的距离场，uGi：第几个字、一共几个字、字心多高、字多大；uGh：字自己有多亮 */
+const SLABGL = `
+if(vNz>.5&&pS>.001){ vec2 u=(vLp.xy-vec2(0.,uGi.z))/uGi.w+.5; if(all(greaterThan(u,vec2(0.)))&&all(lessThan(u,vec2(1.)))){
+  float e=1./160.; vec2 k=vec2(1./uGi.y,1.), o=vec2(uGi.x/uGi.y,0.); vec4 b=n4(vLp*21.+vSd*9.), c=n4(vLp*70.+vSd*5.); float s=texture(uGl,o+u*k).x+(b.x-.5)*.045+(c.x-.5)*.03, w=fwidth(s)+.012;
+  vec2 g=vec2(texture(uGl,o+(u+vec2(e,0.))*k).x-texture(uGl,o+(u-vec2(e,0.))*k).x,texture(uGl,o+(u+vec2(0.,e))*k).x-texture(uGl,o+(u-vec2(0.,e))*k).x);
+  float in1=smoothstep(.5-w,.5+w,s), rim=smoothstep(.36,.49,s)*(1.-in1), gone=smoothstep(.80,.86,c.y*.55+b.z*.5)*.8;                      // 金箔年头久了，掉几小片
+  float au=in1*(1.-gone); diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.62*rim),mix(vec3(.05,.035,.02),vec3(1.,.66,.25)*(.80+.35*b.y),au),in1); pM=mix(pM,au,in1); pR=mix(pR,mix(.9,.30+.16*c.z,au),in1); pSp*=1.-in1; pN*=1.-in1;
+  pG=mix(pG,vec3(-g*9.5,0.)+(c.xyz-.5)*.34,max(in1,rim*.6)); pHot=pHot*(1.-in1)+au*uGh*(.55+.45*smoothstep(.5,.95,s)); } }`;
+function stoneMat(c, kind = '', crust = kind === 'shard' ? CRUSTS[c] : CRUST, slab) {                 // kind：'' 棋子，'shard' 碎壳（带原位坐标），'crumb' 碎石，'slab' 石碑。crust：石化的程度
   const B = c === 'b', m = new T.MeshPhysicalMaterial({ color: 0xffffff, roughness: 1, metalness: 1, clearcoat: B ? .55 : .30, clearcoatRoughness: B ? .10 : .16, side: T.DoubleSide }); m.forceSinglePass = true;
   m.customProgramCacheKey = () => 'stone' + c + kind;
-  m.onBeforeCompile = s => { self.SX.lampU?.(s); s.uniforms.uN3 = { value: NOI }; s.uniforms.uPal = { value: PAL[c] }; s.uniforms.uVo = { value: VOR }; s.uniforms.uCr = crust;
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${kind === 'crumb' ? '' : 'attribute vec3 a0; attribute vec2 uv0;'} ${kind === 'shard' ? 'attribute vec3 op;' : ''} varying vec3 vA,vLp; varying vec2 vU0; varying float vUp; varying vec4 vS; varying float vSd; uniform vec4 uCr;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${kind === 'crumb' ? 'vA=vec3(5.,0.,1.); vU0=vec2(0.); vLp=position*.06+float(gl_InstanceID)*.37;' : `vA=vec3(a0.x,a0.y,a0.z/255.); vU0=uv0/8000.; vLp=${kind === 'shard' ? 'op' : 'position'};`} vUp=${kind === 'crumb' ? '0.' : 'normal.y'};
+  m.onBeforeCompile = s => { self.SX.lampU?.(s); s.uniforms.uN3 = { value: NOI }; s.uniforms.uPal = { value: PAL[c] }; s.uniforms.uVo = { value: VOR }; s.uniforms.uCr = crust; if (slab) Object.assign(s.uniforms, slab); const raw = kind === 'crumb' || kind === 'slab';
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${raw ? '' : 'attribute vec3 a0; attribute vec2 uv0;'} ${slab ? 'varying float vNz;' : ''} ${kind === 'shard' ? 'attribute vec3 op;' : ''} varying vec3 vA,vLp; varying vec2 vU0; varying float vUp; varying vec4 vS; varying float vSd; uniform vec4 uCr;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${slab ? 'vNz=normal.z;' : ''}${raw ? `vA=vec3(5.,0.,1.); vU0=vec2(0.); vLp=${slab ? 'position' : 'position*.06+float(gl_InstanceID)*.37'};` : `vA=vec3(a0.x,a0.y,a0.z/255.); vU0=uv0/8000.; vLp=${kind === 'shard' ? 'op' : 'position'};`} vUp=${kind === 'crumb' ? '0.' : 'normal.y'};
 ${kind ? 'vS=vec4(uCr.xyz,0.); vSd=uCr.w;' : `#ifdef USE_SKINNING
  vS=vec4(texelFetch(boneTexture,ivec2(0,0),0).w,texelFetch(boneTexture,ivec2(1,0),0).w,texelFetch(boneTexture,ivec2(2,0),0).w,texelFetch(boneTexture,ivec2(4,0),0).w); vSd=texelFetch(boneTexture,ivec2(5,0),0).w;
 #else
  vS=vec4(-9.,0.,0.,0.); vSd=0.;
 #endif`}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vA,vLp; varying vec2 vU0; varying float vUp; varying vec4 vS; varying float vSd; uniform highp sampler3D uVo; float pS=0.,pR=.9,pM=0.,pHot=0.,pSp=0.; vec3 pN=vec3(0.),pG=vec3(0.); uniform vec4 uPal[10]; uniform highp sampler3D uN3; int mI; vec4 mP; float gAo,gFl;
+varying vec3 vA,vLp; varying vec2 vU0; varying float vUp; varying vec4 vS; varying float vSd; uniform highp sampler3D uVo; float pS=0.,pR=.9,pM=0.,pHot=0.,pSp=0.; vec3 pN=vec3(0.),pG=vec3(0.); uniform vec4 uPal[10]; uniform highp sampler3D uN3; ${slab ? 'varying float vNz; uniform sampler2D uGl; uniform vec4 uGi; uniform float uGh;' : ''} int mI; vec4 mP; float gAo,gFl;
 vec4 n4(vec3 p){ vec3 f=fract(p); return texture(uN3,(floor(p)+f*f*(3.-2.*f)+.5)/32.); }
 #define rdg(x) (1.-abs(2.*(x)-1.))`)
       .replace('#include <map_fragment>', `
@@ -175,14 +183,14 @@ vec4 n4(vec3 p){ vec3 f=fract(p); return texture(uN3,(floor(p)+f*f*(3.-2.*f)+.5)
     ${B ? 'diffuseColor.rgb*=.80+.45*cl; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.150,.120,.088),clamp(v1*.80+v2*.5,0.,1.));' : 'diffuseColor.rgb*=mix(.90,1.07,cl); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.60,.585,.58),clamp(v1*.75+v2*.55,0.,1.));'}
     float k=smoothstep(.22,1.,ao); if(mI==8) k=.62+.38*smoothstep(.10,.75,ao); if(mI==0) k=.42+.58*smoothstep(.12,.80,ao); diffuseColor.rgb*=mix(${B ? 'vec3(.12)' : 'vec3(.235,.185,.140)'},vec3(1.),k); }
   else diffuseColor.rgb*=mix(.30,1.,smoothstep(.25,.9,ao)); }
-${CRUSTGL(B, kind)}`)
+${CRUSTGL(B, kind)}${slab ? SLABGL : ''}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(clamp(mP.w+(mI==1?(n4(vLp*22.).x-.5)*.14:(1.-gAo)*.25)+gFl*.30,.08,1.),pR,pS);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=mix(mI==1?1.:0.,pM,pS);')
-      .replace('#include <normal_fragment_maps>', kind ? `#include <normal_fragment_maps>
+      .replace('#include <normal_fragment_maps>', kind && !slab ? `#include <normal_fragment_maps>
 bool brk=mI==5&&vA.y<1.&&abs(vU0.x)+abs(vU0.y)<1e-4; if(brk){ vec4 a=n4(vLp*24.+1.),b=n4(vLp*66.+4.),c=n4(vLp*170.); normal=normalize(normal+(viewMatrix*vec4((a.xyz-.5)*1.7+(b.xyz-.5)*1.15+(c.xyz-.5)*.6,0.)).xyz*.60); diffuseColor.rgb*=.58+.55*a.w+.35*b.w; roughnessFactor=.86; }` : `#include <normal_fragment_maps>
 ${CRUSTNM}`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(1.,.50,.13)*pHot;')
-      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${kind ? 'if(brk) material.clearcoat=0.; else ' : ''}if(mI==1||mI==8) material.clearcoat=0.; else material.clearcoat*=smoothstep(.2,.7,gAo)*(1.-gFl); material.clearcoat*=1.-pS;`)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${kind && !slab ? 'if(brk) material.clearcoat=0.; else ' : ''}if(mI==1||mI==8) material.clearcoat=0.; else material.clearcoat*=smoothstep(.2,.7,gAo)*(1.-gFl); material.clearcoat*=1.-pS;`)
       .replace('#include <aomap_fragment>', `{ float so=mix(.22,1.,smoothstep(.10,.85,gAo))*(1.-.72*gFl); reflectedLight.indirectSpecular*=so*(mI==1?1.5:${B ? '1.7' : '.95'}); reflectedLight.indirectDiffuse*=.55+.45*gAo; clearcoatSpecularIndirect*=so; }`); };
   return m;
 }
@@ -861,7 +869,7 @@ const tv = new V3();
 const cine = { on: true, k: 0, L: [], p: new V3(), l: new V3(), fov: 27, home: 1 }, cm = new T.Matrix4(), ce = new V3(), cf = new V3();
 const smooth5 = x => x * x * x * (x * (x * 6 - 15) + 10), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 /* s：{p, l, fov}，不给就回到玩家视角。drift：到位之后仍缓慢环绕、推近，画面不会死住 */
-function shot(s, dur, { yaw = 0, push = 0, ease = smooth5 } = {}) { if (reduced || !cine.on) return; if (!s && !cine.L.length) return; cine.L.push({ s, dur: Math.max(.05, dur), t: 0, yaw, push, ease }); }
+function shot(s, dur, { yaw = 0, push = 0, ease = smooth5, force = false } = {}) { if ((reduced && !force) || !cine.on) return; if (!s && !cine.L.length) return; cine.L.push({ s, dur: Math.max(.05, dur), t: 0, yaw, push, ease }); }
 function stepCam(dt) { const L = cine.L; for (const o of L) o.t += dt; let n = -1; for (let i = L.length - 1; i >= 0; i--) if (L[i].t >= L[i].dur) { n = i; break; } if (n >= 0) { if (L[n].s) L.splice(0, n); else L.splice(0, n + 1); } if (!L.length) cine.k = 0; }
 function mixCam(o, b, w, yaw, push) {
   ce.copy(o.p).sub(o.l); cf.copy(b.p).sub(b.l); const ra = ce.length(), rb = cf.length() * Math.exp(-push), pa = Math.asin(clamp(ce.y / ra, -1, 1)), pb = Math.asin(clamp(cf.y / (rb * Math.exp(push)), -1, 1)), ya = Math.atan2(ce.x, ce.z), yb = Math.atan2(cf.x, cf.z) + yaw;
@@ -1013,7 +1021,7 @@ function step(real) {
   checkK += ((checkSq ? 1 : 0) - checkK) * kh * .5; U.uC.value.z = checkK;
   dimV += (dimT - dimV) * (1 - Math.exp(-real * 9)); { const k = Math.min(1, dimV); key.intensity = 2.7 * k * LS.ki; rim.intensity = .5 * lerp(.45, 1, k) * LS.ri; scene.environmentIntensity = .62 * lerp(.12, 1, k) * LS.ei; goldEnv.v = k; fin.uniforms.toneMappingExposure.value = Math.max(1, dimV); }
   shake *= Math.exp(-real * 8.5); stepCam(real * Math.min(tempo, 3)); pv.addScaledVector(punch, -210 * real).multiplyScalar(Math.exp(-real * 17)); punch.addScaledVector(pv, real);
-  const kc = 1 - Math.exp(-real * 5.5); let da = azT - az; az += da * kc; orbT += ov * real; ov *= Math.exp(-real * 5); orb += (orbT - orb) * (1 - Math.exp(-real * 16)); polT = base(); pol += (polT - pol) * (1 - Math.exp(-real * (polU === null ? 5.5 : 12))); zoom += (zoomT - zoom) * kc * 1.6; px += (pxT - px) * kc; py += (pyT - py) * kc; if (menu) spin += real * .07;
+  const kc = 1 - Math.exp(-real * 5.5); let da = azT - az; az += da * kc; orbT += ov * real; ov *= Math.exp(-real * 5); orb += (orbT - orb) * (1 - Math.exp(-real * 16)); polT = base(); pol += (polT - pol) * (1 - Math.exp(-real * (polU === null ? 5.5 : 12))); zoom += (zoomT - zoom) * kc * 1.6; px += (pxT - px) * kc; py += (pyT - py) * kc; if (menu && !cine.L.length) spin += real * .07;
   cam.getWorldDirection(glossD); for (const m of gloss) { m.envMapRotation.y = az + orb; m.envMapIntensity = .62 * LS.ei * lerp(.12, 1, Math.min(1, dimV)) * lerp(1, .1, E.io2(clamp((Math.max(pol, Math.acos(clamp(-glossD.y, -1, 1))) - .88) / .4))); }   // 低角度时压住石面的反光，免得发白
   rig.rotation.y = az + orb; aimStep(real); scene.environmentRotation.y = az + orb;   // 灯跟着视角走，转到哪边光都好看
   place(); for (const p of all()) lod(p);

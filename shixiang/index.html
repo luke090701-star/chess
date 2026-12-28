@@ -5,81 +5,82 @@
 <title>石像不许动</title>
 <meta name="claude:search" content="一种新的国际象棋玩法试玩版：棋子是活的石像，被灯照住就动不了。每回合走一尊石像，再把灯照向九格；同一尊不能连着照两次；吃掉对方的王就赢。有明灯、午夜两种玩法，可以和电脑下，也能两人同屏。3D chess variant where statues only move when nobody is looking.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-
 <meta name="description" content="棋子是活的石像，被灯照住就动不了。点开就能和朋友联机。">
 <meta property="og:title" content="石像不许动"><meta property="og:description" content="你看着，它们不动。你一移开灯，它们就动了。点开就能下一局。"><meta property="og:image" content="https://luke090701-star.github.io/chess/shixiang/cover.jpg"><meta property="og:url" content="https://luke090701-star.github.io/chess/shixiang/"><meta property="og:type" content="website"><meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#07110e"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="石像不许动"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="app.webmanifest"><link rel="icon" type="image/png" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
 <style>
-@font-face{font-family:"Noto Serif SC";font-weight:700;font-display:swap;src:url(title.woff2) format("woff2")}
-:root{color-scheme:dark;--bg:#07110e;--ink:#f1eadb;--dim:#b4b7a8;--gold:#dcb46a;--pane:#0c1c17;--line:#2c4238;--ruby:#e0525a;--serif:"Noto Serif SC","Songti SC","STSong",Georgia,serif}
-*{box-sizing:border-box;min-width:0}
-html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.5 "PingFang SC","Microsoft YaHei",system-ui,sans-serif}
-[hidden]{display:none!important}
-#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0;opacity:0;transition:opacity 1.2s}
-.ready #gl{opacity:1}
+@font-face{font-family:"Ma Shan Zheng";font-display:swap;src:url(brush.woff2) format("woff2")}
+@font-face{font-family:"Noto Serif SC";font-weight:600;font-display:swap;src:url(serif.woff2) format("woff2")}
+:root{color-scheme:dark;--bg:#040908;--ink:#efe6d2;--dim:#a9a493;--gold:#e9bd6b;--brush:"Ma Shan Zheng","STKaiti","KaiTi","Kaiti SC",serif;--serif:"Noto Serif SC","Songti SC","STSong",Georgia,serif;--sb:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--ink);font:600 17px/1.6 var(--serif);user-select:none;-webkit-user-select:none}
+[hidden]{display:none!important}p,h2,ol{margin:0;padding:0}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0}
 #gl:focus-visible{outline:2px solid var(--gold);outline-offset:-3px}
 #vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 46%,transparent 52%,#030807b0 100%)}
-button,input{font:inherit;color:inherit}
-button{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:4px;background:#10251e;cursor:pointer;transition:background .15s,border-color .15s,transform .08s;white-space:nowrap}
-button:hover{border-color:var(--gold);background:#17332a}button:active{transform:translateY(1px)}button:disabled{opacity:.4;cursor:default;border-color:var(--line);background:#10251e}
-:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-.main{background:var(--gold);border-color:var(--gold);color:#1b1206;font-weight:600}.main:hover{background:#edc983}.main:disabled{background:var(--gold)}
-h1,h2{font-family:var(--serif);font-weight:700;line-height:1.1;margin:0}
-h1{font-size:clamp(40px,5vw,60px);letter-spacing:.04em}h2{font-size:30px}p{margin:0;color:var(--dim)}
-#menu{position:fixed;z-index:3;left:max(5vw,24px);top:50%;transform:translateY(-50%);width:min(340px,42vw);display:grid;gap:16px;max-height:calc(100% - 32px);overflow:auto;padding:4px}
-label.f{display:grid;gap:6px;font-size:14px;color:var(--dim)}
-input[type=text]{width:100%;height:46px;padding:0 14px;border:1px solid var(--line);border-radius:4px;background:#081511;font-size:16px;color:var(--ink)}
-fieldset{border:0;margin:0;padding:0}legend{padding:0;font-size:14px;color:var(--dim);margin-bottom:6px}
-.seg{display:flex;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:#081511}
-.seg label{flex:1;position:relative;text-align:center;cursor:pointer}.seg input{position:absolute;opacity:0;inset:0}.seg span{display:block;line-height:44px;font-size:15px;color:var(--dim);white-space:nowrap}
-.seg input:checked+span{background:#224a3c;color:var(--ink)}.seg input:focus-visible+span{outline:2px solid var(--gold);outline-offset:-2px}
-.row{display:flex;gap:10px}.row>*{flex:1}.row>.fit{flex:none}
-.bar{position:fixed;z-index:3;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:center;gap:10px;pointer-events:none;padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 12px max(16px,env(safe-area-inset-left))}
-.bar>*{pointer-events:auto}.acts{display:flex;gap:8px}.acts button{padding:0 13px;font-size:15px;background:#0c1c17d9}#what{font:700 20px/1.2 var(--serif)}
-#menu{gap:14px;width:min(380px,44vw)}#menu p{font-size:16px;color:var(--ink)}#menu .rule{color:var(--gold);font:700 21px/1.5 var(--serif)}
-.mode{display:grid;gap:3px;text-align:left;padding:12px 16px;white-space:normal;height:auto}.mode b{font-family:var(--serif);font-size:20px;line-height:1.3}.mode span{font-size:15px;color:var(--dim);line-height:1.45}.mode.main span{color:#3d2c10}
-#coach{position:fixed;z-index:3;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(620px,calc(100% - 24px));display:flex;align-items:center;gap:16px;padding:12px 14px 12px 20px;min-height:74px;background:#0c1c17ee;border:1px solid var(--line);border-radius:6px;transition:border-color .3s}
-#coach.mine{border-color:var(--gold)}#coach div{flex:1}#cA{font:700 21px/1.35 var(--serif);color:var(--ink)}#cB{font-size:16px;line-height:1.45}#go{flex:none}
+#dark{position:fixed;inset:0;z-index:2;pointer-events:none;background:#020504;opacity:0}#dark.on{animation:lift .85s cubic-bezier(.5,0,.3,1) both}@keyframes lift{0%,12%{opacity:1}100%{opacity:0}}
+[data-at=room] #vig{background:#030807a8}[data-at=end] #vig{background:linear-gradient(#0000 62%,#030807d9 96%),radial-gradient(ellipse at 50% 46%,transparent 52%,#030807b0 100%)}
 #pulse{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:0;background:radial-gradient(ellipse at 50% 50%,#0000 48%,#a3141ccc 115%)}#pulse.on{animation:pulse 1.1s ease-out}@keyframes pulse{0%{opacity:0}12%{opacity:calc(.85*var(--k,1))}30%{opacity:calc(.3*var(--k,1))}42%{opacity:calc(.6*var(--k,1))}100%{opacity:0}}
-#end{top:auto;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%)}#end h2{font-size:36px;color:var(--gold)}
-.net{border-color:var(--gold)}.net b{font:700 19px/1 var(--serif)}
-.btn{display:grid;place-items:center;min-height:46px;border-radius:4px;text-decoration:none}
-.who{display:flex;align-items:center;gap:10px}.who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#link{flex:none;font-style:normal;font-size:14px;color:var(--dim);display:flex;align-items:center;gap:6px}#link:before{content:"";width:9px;height:9px;border-radius:50%;background:#8a8f86}#link[data-on="1"]{color:#a9d9b4}#link[data-on="1"]:before{background:#6fcf87}
-#lobby{gap:14px;max-height:calc(100% - 24px);overflow:auto;text-align:left;animation:none}#lobby h2{font-size:27px;text-align:center}#lobby>p{text-align:center;font-size:16px}#lobby ul{margin:0;padding-left:1.2em;color:var(--ink);font-size:16px;line-height:1.6}#lobby canvas{justify-self:center;width:208px;height:208px;border-radius:6px}#lobby .st{color:var(--gold)}#lobby .url{font-size:14px;height:44px;color:var(--dim);text-align:center}#lobby .code{letter-spacing:.14em;color:var(--ink);font-weight:600}#lobby .or{font-size:14px;margin-top:4px}
-.card{position:fixed;z-index:5;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--pane);border:1px solid var(--line);border-radius:6px;padding:26px 28px;display:grid;gap:16px;text-align:center;width:min(360px,calc(100% - 32px));box-shadow:0 24px 70px #000a;animation:up .45s cubic-bezier(.2,.9,.3,1)}
-@keyframes up{from{opacity:0;translate:0 16px}}
-#note{position:fixed;z-index:6;left:50%;bottom:112px;transform:translate(-50%,8px);padding:9px 18px;max-width:calc(100% - 24px);background:var(--ink);color:#14211c;border-radius:4px;opacity:0;transition:.25s;pointer-events:none;white-space:nowrap}#note.on{opacity:1;transform:translate(-50%,0)}
-#load{position:fixed;inset:0;z-index:9;display:grid;place-content:center;justify-items:center;gap:20px;background:var(--bg);transition:opacity .8s,visibility .8s}.ready #load{opacity:0;visibility:hidden}
-#load div{width:220px;height:2px;background:#20342b}#load div i{display:block;height:100%;width:4%;background:var(--gold);transition:width .3s}
-@media(max-width:620px){#menu{left:0;right:0;top:auto;bottom:0;transform:none;width:auto;max-height:74%;padding:34px 20px max(18px,env(safe-area-inset-bottom));background:linear-gradient(#07110e00,#07110ef2 40px);gap:11px}#menu h1{font-size:34px}#menu .rule{font-size:18px}.acts{gap:6px}.acts button{padding:0 10px}#what{font-size:17px}#coach{padding:10px 12px 10px 16px;gap:10px}#cA{font-size:19px}}
-@media(max-height:620px) and (min-width:621px){#menu{gap:9px}h1{font-size:34px}}
+button,input{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;border-radius:3px}button{cursor:pointer}button:disabled{cursor:default}
+:focus-visible{outline:1.5px solid var(--gold);outline-offset:4px}
+/* 字：平时是石头的颜色，灯照到就成了金的 */
+.w{font:400 34px/1 var(--brush);letter-spacing:.10em;padding:12px 8px 12px 14px;min-height:52px;color:#c9c0a9;text-shadow:0 2px 3px #000,0 0 22px #000c;transition:color .3s,text-shadow .3s,opacity .3s;white-space:nowrap}
+.w.hi,.w[aria-pressed=true]{color:var(--gold)}
+@media(hover:hover){.w:not(:disabled):hover{color:#ffdc95;text-shadow:0 2px 3px #000,0 0 26px #ffb347a8}}.w:focus-visible,.w:active{color:#ffdc95}
+.at{position:fixed;z-index:3;opacity:0;visibility:hidden;transition:opacity .5s,visibility .5s}
+[data-at=title] .at.t,[data-at=pick] .at.p,[data-at=room] .at.r,[data-at=play] .at.g,[data-at=end] .at.e{opacity:1;visibility:visible}
+nav.at{left:0;right:0;bottom:calc(5.5vh + var(--sb));display:flex;justify-content:center;align-items:center;gap:clamp(22px,4.4vw,64px);pointer-events:none}nav.at>*{pointer-events:auto}
+#title .w{font-size:clamp(34px,3.3vw,46px)}
+#mode{top:calc(6vh + var(--st));bottom:auto}#mode .w{font-size:clamp(36px,3.4vw,48px)}#mode .w[aria-pressed=false]{opacity:.42}#mode .w[aria-pressed=false]:hover{opacity:.9}
+#names{position:fixed;inset:0;z-index:3;pointer-events:none}#names button{position:absolute;left:0;top:0;pointer-events:auto;font:400 27px/1.1 var(--brush);letter-spacing:.08em;padding:9px 14px;color:#b3ab95;text-shadow:0 1px 2px #000,0 0 8px #000,0 0 18px #000,0 0 26px #000;transition:color .25s;white-space:nowrap;text-align:center}
+#names small{display:block;font:600 14px/1.5 var(--serif);letter-spacing:.12em;opacity:0;transition:opacity .25s}#names .on{color:var(--gold)}#names .on small{opacity:.85}#names button:disabled{opacity:.15}
+#corner{top:calc(14px + var(--st));right:max(14px,env(safe-area-inset-right));display:flex;align-items:center;gap:2px;z-index:4;opacity:1;visibility:visible}
+#corner button{height:46px;min-width:46px;display:grid;place-items:center;color:#b9b29d;opacity:.72;transition:opacity .2s,color .2s}#corner button:hover{opacity:1;color:var(--gold)}#corner button:disabled{opacity:.2}#corner .on{color:#ff8a78;opacity:1}
+#corner svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 3px #000)}
+#mLearn{font:600 16px/1 var(--serif);letter-spacing:.08em;padding:0 12px;text-shadow:0 1px 4px #000}
+#who{top:calc(24px + var(--st));left:max(24px,env(safe-area-inset-left));display:flex;align-items:center;gap:10px;font-size:17px;max-width:46vw;text-shadow:0 1px 4px #000}#who b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}#who i{flex:none;width:8px;height:8px;border-radius:50%;background:#6d6f66}#who[data-on="1"] i{background:#e9bd6b;box-shadow:0 0 9px #e9bd6b}
+/* 印章：走，照。翻过去就轮到对面 */
+#seal{right:max(4vw,26px);bottom:calc(5vh + var(--sb));width:112px;height:112px;perspective:520px;filter:drop-shadow(0 10px 14px #000b)}
+#seal span{display:block;width:100%;height:100%;transform-style:preserve-3d;transition:transform .5s cubic-bezier(.45,.05,.25,1.25)}#seal img{position:absolute;inset:0;width:100%;height:100%;backface-visibility:hidden;-webkit-backface-visibility:hidden;pointer-events:none}#seal img+img{transform:rotateY(180deg)}
+#seal[data-k=""]{opacity:.5}#seal.hot{animation:breathe 1.6s ease-in-out infinite}#seal.hot:hover{filter:drop-shadow(0 0 20px #ffb94fcc)}#seal:active span{scale:.94}
+@keyframes breathe{0%,100%{filter:drop-shadow(0 10px 14px #000b) drop-shadow(0 0 5px #ffb94f55)}50%{filter:drop-shadow(0 10px 14px #000b) drop-shadow(0 0 18px #ffb94fcc)}}
+#say{position:fixed;z-index:6;left:50%;bottom:calc(4.4vh + var(--sb));transform:translateX(-50%);width:max-content;max-width:min(620px,calc(100% - 40px));text-align:center;font-size:21px;letter-spacing:.06em;line-height:1.5;color:#fff4dc;text-shadow:0 1px 2px #000,0 0 14px #000,0 0 30px #000;opacity:0;transition:opacity .35s;pointer-events:none}#say.on{opacity:1}
+[data-at=title] #say,[data-at=pick] #say,[data-at=end] #say{bottom:calc(5.5vh + 84px + var(--sb))}
+#end{flex-wrap:wrap}#turns{flex-basis:100%;text-align:center;font-size:17px;letter-spacing:.16em;color:#d8cfb8;text-shadow:0 1px 4px #000;margin-bottom:-6px}
+#room{inset:0;display:grid;place-content:safe center;justify-items:center;gap:16px;padding:56px 24px 28px;overflow:auto;text-align:center}#room h2{font:400 clamp(34px,4vw,46px)/1.2 var(--brush);letter-spacing:.06em;color:#f4e6c8}
+#room canvas{width:196px;height:196px;border-radius:4px;box-shadow:0 0 60px #ffb94f3a}#room p{color:var(--dim)}#st{color:#e6d9ba!important}#st.wait:after{content:"";display:inline-block;width:1.6em;text-align:left;animation:dots 1.6s steps(1) infinite}@keyframes dots{0%{content:""}25%{content:"·"}50%{content:"··"}75%{content:"···"}}
+#room .sides{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 34px}.tog{display:flex}.tog .w{font-size:28px;padding:8px 6px 8px 10px;min-height:46px}.tog .w[aria-pressed=false]{opacity:.42}
+#room input{width:210px;height:44px;text-align:center;border-bottom:1px solid #7d745e;border-radius:0;user-select:text;-webkit-user-select:text;font-size:16px;letter-spacing:.06em;outline:0;transition:border-color .2s}#room input:focus{border-color:var(--gold)}#room input::placeholder{color:#a39c88;opacity:1}#room .lines{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 28px}
+.s{font-size:16px;letter-spacing:.08em;color:var(--dim);min-height:44px;padding:0 6px;border-bottom:1px solid #0000}.s:hover{color:var(--gold)}
+#url{position:absolute;opacity:0;pointer-events:none;height:1px!important}#url.show{position:static;opacity:1;pointer-events:auto;height:44px!important;width:300px!important;font-size:14px!important}
+.code{letter-spacing:.2em;color:var(--ink)}#room ol{list-style:none;font-size:19px;line-height:2;color:#f1e8d3}
+a.w{text-decoration:none;display:inline-block}
+#load{position:fixed;inset:0;z-index:9;display:grid;place-content:center;justify-items:center;gap:26px;background:var(--bg);transition:opacity .9s .1s,visibility .9s .1s}.ready #load{opacity:0;visibility:hidden}
+#load div{display:flex;gap:.16em;font:400 clamp(44px,9vw,84px)/1.1 var(--brush);color:#1d2925}#load b{font-weight:400;transition:color .6s,text-shadow .6s}#load .on{color:var(--gold);text-shadow:0 0 34px #ffb34780}#load p{color:var(--dim);text-align:center}
+@media(max-width:700px){#seal{right:50%;margin-right:-45px;width:90px;height:90px;bottom:calc(20px + var(--sb))}[data-at=play] #say{bottom:calc(122px + var(--sb))}#say{font-size:19px}nav.at{bottom:calc(6.5vh + var(--sb))}#who{top:calc(22px + var(--st));left:20px}#names button{font-size:25px}#room{gap:13px}#room canvas{width:176px;height:176px}}
+@media(max-height:560px){#seal{width:84px;height:84px;bottom:14px}#room{grid-auto-flow:row;gap:8px;padding-top:20px}#room canvas{width:132px;height:132px}nav.at{bottom:10px}#mode{top:8px;bottom:auto}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
-<body data-mode="menu">
-<canvas id="gl" tabindex="0" aria-label="棋盘。方向键移动光标，回车选石像、落子和照灯，Esc 取消。"></canvas><div id="vig"></div><div id="pulse"></div>
-<div id="load"><h1>石像不许动</h1><div><i id="prog"></i></div></div>
-<main id="menu">
- <div><h1>石像不许动</h1><p class="rule" style="margin-top:12px">你看着，它们不动。<br>你一移开灯，它们就动了。</p></div>
- <p>走法和国际象棋一样。每回合走一尊石像，再把灯照向九格，照住的敌人下回合动不了。吃掉对方的王就赢。</p>
- <button class="mode main" id="mLearn"><b>三步上手</b><span>一分钟，先玩这个</span></button>
- <div class="row"><button class="mode" id="mLit"><b>明灯</b><span>什么都看得见</span></button><button class="mode" id="mDark"><b>午夜</b><span>只看得见灯下和身边</span></button></div>
- <fieldset><legend>电脑</legend><div class="seg"><label><input type="radio" name="lv" value="0"><span>入门</span></label><label><input type="radio" name="lv" value="1" checked><span>普通</span></label><label><input type="radio" name="lv" value="2"><span>高手</span></label></div></fieldset>
- <div class="row"><button id="mNet" class="net"><b>和朋友联机</b></button><button id="mPal" class="fit">两人同屏</button></div>
- <button id="mBack" hidden></button>
-</main>
-<section class="card" id="lobby" aria-live="polite" hidden></section>
-<header class="bar" id="topbar" hidden><div class="who"><span id="what"></span><i id="link" hidden></i></div><div class="acts"><button id="undo">悔棋</button><button id="snd">声音开</button><button id="quit">离开</button></div></header>
-<section id="coach" hidden aria-live="polite"><div><p id="cA"></p><p id="cB"></p></div><button class="main" id="go">就照这里</button></section>
-<div class="card" id="end" role="dialog" aria-label="对局结束" hidden><div><h2 id="endT"></h2><p id="endS" style="margin-top:8px"></p></div><div class="row"><button class="main" id="again">换边再来</button><button id="look">看棋盘</button><button id="home">返回</button></div></div>
-<div id="note" role="status"></div>
+<body data-at="load">
+<canvas id="gl" tabindex="0" aria-label="棋盘。方向键移动光标，回车选石像、落子和照灯，Esc 取消。"></canvas><div id="vig"></div><div id="pulse"></div><div id="dark"></div>
+<div id="load"><div role="img" aria-label="石像不许动"><b>石</b><b>像</b><b>不</b><b>许</b><b>动</b></div><p id="wait"></p></div>
+<nav class="at t" id="title"><button class="w hi" id="mBack" hidden>继续</button><button class="w hi" id="mGo">开始</button><button class="w" id="mNet">联机</button></nav>
+<nav class="at p" id="mode"><button class="w" id="mLit">明灯</button><button class="w" id="mDark">午夜</button></nav>
+<div class="at p" id="names"><button>小兵<small>入门</small></button><button>老马<small>普通</small></button><button>国王<small>高手</small></button><button>两个人<small>同一块屏幕</small></button></div>
+<section class="at r" id="room" aria-live="polite"></section>
+<div class="at g e" id="who" hidden><i></i><b></b></div>
+<div class="at" id="corner"><button id="mLearn">怎么玩</button><button id="undo" aria-label="悔棋" title="悔棋"></button><button id="snd"></button><button id="quit" aria-label="离开" title="离开"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+<button class="at g" id="seal" data-k="" aria-label="还没轮到你"><span><img alt=""><img alt=""></span></button>
+<nav class="at e" id="end"><p id="turns"></p><button class="w hi" id="again">再来</button><button class="w" id="back">回去</button></nav>
+<div id="say" role="status"></div>
 <script>
 {
-  const F = ['vendor.js', 'geo.js', 'tex-board.js', 'sound.js', 'snd-stone.js', 'scene.js', 'light.js', 'life.js', 'stone.js', 'dovegeo.js', 'dove.js', 'rules.js', 'qr.js', 'net.js', 'play.js'], bar = document.getElementById('prog'), box = document.querySelector('#load div'); let n = 0, bad = false;
-  const fail = t => { if (!bad) { bad = true; box.outerHTML = '<p>' + t + '</p>'; } };
-  const slow = setTimeout(() => { if (!bad && !self.READY) box.insertAdjacentHTML('afterend', '<p>第一次打开要多等一会儿</p>'); }, 3500);
-  const add = f => { const s = document.createElement('script'); s.async = false; s.src = f + '?v=9a5b5df7'; s.onload = () => { bar.style.width = 4 + ++n / F.length * 96 + '%'; }; s.onerror = () => { fail('网络断了一下，游戏没有下载完整。<br><button onclick="location.reload()" style="margin-top:16px">重新载入</button>'); }; document.body.append(s); };
+  const F = ['vendor.js', 'geo.js', 'tex-board.js', 'glyph.js', 'pics.js', 'sound.js', 'snd-stone.js', 'scene.js', 'light.js', 'life.js', 'stone.js', 'dovegeo.js', 'dove.js', 'stage.js', 'rules.js', 'qr.js', 'net.js', 'play.js'], B = document.querySelectorAll('#load b'), W = document.getElementById('wait'); let n = 0, bad = false;
+  const fail = t => { if (!bad) { bad = true; W.innerHTML = t; } }, lit = () => B.forEach((b, k) => b.classList.toggle('on', n / F.length > k / 5.2));
+  const slow = setTimeout(() => { if (!bad && !self.READY) W.textContent = '第一次打开要多等一会儿'; }, 4500);
+  const add = f => { const s = document.createElement('script'); s.async = false; s.src = f + '?v=5be79c6e'; s.onload = () => { n++; lit(); }; s.onerror = () => { fail('网络断了一下，没有下载完整。<br><button class="w hi" onclick="location.reload()">重新载入</button>'); }; document.body.append(s); };
   try { if (!document.createElement('canvas').getContext('webgl2')) throw 0; F.forEach(f => add(f)); } catch { clearTimeout(slow); fail('这个浏览器显示不了 3D 棋盘。请换 Safari 或 Chrome 打开。'); }
 }
 </script>
