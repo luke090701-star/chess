@@ -82,7 +82,7 @@ function stepBig(dt) { const s = big; if (!s || s.rest) return; if (s.wait > 0) 
 
 /* ---------- 换场 ---------- */
 function go(mode, o = {}) {
-  const from = A.mode; A.mode = mode; self.Snd.soft = { title: .38, pick: .6 }[mode] || 1; Object.assign(A, { side: 0 }, o); A.t0 = clock; if (mode !== 'end' && big) { layer.remove(big.m); big.m.geometry.dispose(); big = null; }
+  const from = A.mode; A.mode = mode; self.Snd.soft = { title: .55, pick: .75 }[mode] || 1; Object.assign(A, { side: 0 }, o); A.t0 = clock; if (mode !== 'end' && big) { layer.remove(big.m); big.m.geometry.dispose(); big = null; }
   if (mode === 'title') { slabs.forEach((s, i) => { s.p.copy(row() ? V((i - 2) * 1.72, -3.0) : i < 2 ? new V3((i - .5) * 1.72, 2.13, -3.0) : V((i - 3) * 1.72, -3.0)); s.m.visible = true; Object.assign(s.a, { x: 0, t: 0, l: 0 }); Object.assign(s.b, { x: 0, t: 0, l: 0 }); }); layer.visible = true; deal(); gag = 0; A.back = false; auto = { t: 0, i: from === 'title' ? 1 : 0, on: true, q: auto.q }; last = -9; auto.q.set(row() ? -3.4 : -1.6, 0, -2.6); L0.k = 0; L0.aim(auto.q, glow(), true); }
   else if (mode !== 'end') slabs.forEach(s => { s.m.visible = false; });
   if (mode === 'pick') { line(); solo = .6; } if (mode === 'room') { L0.aim(V(.5, -2.8), .9, true); S.dim(.2); }

@@ -21,7 +21,7 @@ function stepDust(dt) {
 /* ---------- 掉下来的石屑 ---------- */
 const girth = (p, y) => { const a = S.prof(p.type), u = clamp(y / HT[p.type]) * 16, i = Math.min(15, u | 0); return a[i] + (a[i + 1] - a[i]) * (u - i); }, key = p => p.color === 'w' ? 'W' : 'B', less = () => [.35, .6, 1, 1][S.q];
 function crumb(p, y, v, up, size, life, flat = .45) {   // 从 y 高处的石皮上崩出一粒
-  const a = rnd(6.283), R = girth(p, y) * .94, o = p.g.position, c = Math.cos(a), s = Math.sin(a), b = S.pebble(key(p), size > .02 ? 1 : 2, size, { x: o.x + c * R, y: o.y + y, z: o.z + s * R }, { x: c * v, y: up, z: s * v }, life); if (b) { b.s.y *= flat; b.k = 1; } return b;
+  const a = rnd(6.283), R = girth(p, y) * .94, o = p.g.position, c = Math.cos(a), s = Math.sin(a), b = S.pebble(key(p), size > .02 ? 1 : 2, size, { x: o.x + c * R, y: o.y + y, z: o.z + s * R }, { x: c * v, y: up, z: s * v }, life); if (b) { b.s.y *= flat; b.k = 1; b.shell = 1; } return b;
 }
 function shed(p, n) {                                   // 整层石壳崩落：大片贴着身子往下滑，小片往外蹦，最后一层灰
   const H = HT[p.type], o = p.g.position; n = Math.round(n * less()); for (let i = 0; i < n; i++) { const y = H * (.10 + .86 * Math.random()), big = Math.random() < .42; crumb(p, y, rnd(.25, big ? .75 : 1.25), rnd(-.1, big ? .6 : 1.3), big ? rnd(.028, .058) : rnd(.009, .02), rnd(1.5, 2.5), big ? .34 : .6); }
@@ -67,7 +67,7 @@ function seqStep(p, s, dt) {
     if (u >= 1) { s.seq = null; s.ft = H + 2.2; self.Snd.stone?.('lock', H, pan(p), q.n, order++, !!q.wave, p.type); }                 // 石壳到顶，金缝的亮光再往上退干净
   } else {
     const T0 = .12; if (t < T0) { q.c = (q.c || 0) + dt; if (q.c > .045) { q.c = 0; S.nudge(p, rnd(-.35, .35), rnd(-.35, .35), 0, rnd(-.5, .5)); if (Math.random() < .6) crumb(p, rnd(.15, .9) * H, rnd(.1, .4), .1, rnd(.007, .014), 1.3, .7); } if (!q.e) { q.e = 1; self.Snd.stone?.('strain', H, pan(p)); } return; }
-    if (q.e < 2) { q.e = 2; p.frozen = false; s.scar = s.sc ?? Math.min(3, s.scar + 1); s.hot = 1.15; shed(p, { p: 26, r: 34, n: 34, b: 36, q: 40, k: 42 }[p.type]); S.nudge(p, rnd(-.4, .4), rnd(-.4, .4), .7); self.Snd.stone?.('burst', H, pan(p)); if (self.LIFE && !reduced) { const A = soul(p); for (const a of A.acts) a.out = 1; self.LIFE.refeel(p); A.sw = 9; } }
+    if (q.e < 2) { q.e = 2; p.frozen = false; s.scar = s.sc ?? Math.min(3, s.scar + 1); s.hot = 1.15; shed(p, { p: 26, r: 34, n: 34, b: 36, q: 40, k: 42 }[p.type]); S.nudge(p, rnd(-.4, .4), rnd(-.4, .4), .7); self.Snd.stone?.('burst', H, pan(p), p.type); if (self.LIFE && !reduced) { const A = soul(p); for (const a of A.acts) a.out = 1; self.LIFE.refeel(p); A.sw = 9; } }
     s.peel = clamp((t - T0) / .30); s.dirty = true; if (s.peel >= 1) { s.seq = null; s.f = s.ft = -9; s.peel = 0; }
   }
 }
